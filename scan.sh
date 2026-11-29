@@ -54,6 +54,10 @@ ${BOLD}Options:${RESET}
   --infra-ports PORTS   Authorized TCP ports (required for infra)
   --infra-expected-ports PORTS  Expected ports, or none
   --infra-tls-ports PORTS       Authorized ports for a direct TLS handshake
+  --infra-smtp-ports PORTS      Authorized ports for SMTP STARTTLS
+  --infra-verify-tls            Verify TLS certificate chain and identity
+  --infra-discovery FILE       Reuse Nmap XML within the authorized scope
+  @FILE                        Use a JSON scope file as the infra target
   --infra-timeout SECONDS       Infrastructure network time limit (default: 90)
   --infra-stage-timeout SECONDS Limit per Nmap and DNS stage (default: 30)
   --infra-rate N        Nmap rate limit (default: 10)
@@ -167,9 +171,10 @@ while [[ $# -gt 0 ]]; do
         -o)                  OUTPUT_PATH="$2"; shift ;;
         --severity)          SEVERITY="$2"; shift ;;
         --profile)           PROFILE="$2"; shift ;;
-        --infra-address|--infra-ports|--infra-expected-ports|--infra-tls-ports|--infra-timeout|--infra-stage-timeout|--infra-rate)
+        --infra-address|--infra-ports|--infra-expected-ports|--infra-tls-ports|--infra-smtp-ports|--infra-discovery|--infra-timeout|--infra-stage-timeout|--infra-rate)
                              [[ $# -ge 2 ]] || { echo "$1 requires a value" >&2; exit 2; }
                              INFRA_OPTIONS+=("$1" "$2"); shift ;;
+        --infra-verify-tls) INFRA_OPTIONS+=("$1") ;;
         --previous)          [[ $# -ge 2 ]] || { echo "--previous requires a path" >&2; exit 2; }; PREVIOUS_DIR="$2"; shift ;;
         --nuclei-rate)       [[ $# -ge 2 ]] || { echo "--nuclei-rate requires a number" >&2; exit 2; }; NUCLEI_RATE="$2"; shift ;;
         --nuclei-concurrency) [[ $# -ge 2 ]] || { echo "--nuclei-concurrency requires a number" >&2; exit 2; }; NUCLEI_CONCURRENCY="$2"; shift ;;
@@ -240,6 +245,8 @@ if [[ "$PROFILE" == infra ]]; then
     if [[ "$SKIP_SSH_AUDIT" == false && -n "$SSH_AUDIT_ENDPOINT" ]]; then
         INFRA_OPTIONS+=(--ssh-audit-endpoint "$SSH_AUDIT_ENDPOINT" --ssh-audit-timeout "$SSH_AUDIT_TIMEOUT")
     fi
+    [[ "$SKIP_DNS" == true ]] && INFRA_OPTIONS+=(--skip-dns)
+    [[ "$SKIP_SSH_AUDIT" == true ]] && INFRA_OPTIONS+=(--skip-ssh-audit)
     INFRA_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/infra.py
     if [[ ! -f "$INFRA_SCRIPT" ]]; then
         INFRA_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/infra.py"

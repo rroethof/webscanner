@@ -95,5 +95,7 @@ bij een FQDN als afzonderlijke pin. Nmap inventariseert alleen de opgegeven
 TCP-poorten. JSON, HTML en DokuWiki tonen onverwacht bereikbare services
 afzonderlijk van configuratiebevindingen. Optionele controles omvatten
 bevestigde SSH-cryptografie, DNS- en mailbeleid en directe TLS-handshakes
-op opgegeven open poorten. STARTTLS, certificaatvalidatie en aanvullende
-toolintegraties staan nog open.
+op opgegeven open poorten. Herbruikbare JSON-scope, gecontroleerde Nmap-import, SMTP STARTTLS,
+optionele certificaatvalidatie en dekking per poort zijn toegevoegd.
+Andere STARTTLS-protocollen, volledige cipherdekking en hergebruik van
+testssl.sh staan nog open.

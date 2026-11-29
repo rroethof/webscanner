@@ -336,11 +336,45 @@ toegestane TCP-scope. Voor een FQDN activeren `--with-dns-policy` en
 test expliciet opgegeven open poorten met één directe TLS-handshake. Ook
 niet-HTTP-services met impliciete TLS worden ondersteund. De handshake
 registreert de onderhandelde TLS-versie, cipher en certificaatvingerafdruk.
-STARTTLS, certificaatvertrouwen en volledige cipherdekking worden nog niet
-beoordeeld.
+SMTP STARTTLS en certificaatvertrouwen zijn optioneel via de hieronder
+beschreven scopeopties. Volledige cipherdekking valt buiten deze controle.
 
 `infrastructure.json`, het manifest, HTML en DokuWiki tonen exposure,
 TLS-waarnemingen en relevante ISO/IEC 27001:2022-verwijzingen. DNS-, mail-
 en SSH-configuratiebevindingen blijven in `findings.json`. Het profiel
 gebruikt geen Naabu, Nuclei of testssl.sh. De bestaande webprofielen
 blijven beschikbaar.
+
+### Herbruikbare infrastructuurscope
+
+Leg de autorisatie en de gewenste controles eenmaal vast in bijvoorbeeld
+`scope.json`. Start de scan met `bash scan.sh @scope.json --profile infra`.
+
+```json
+{
+  "schema_version": 1,
+  "target": "mail.example.org",
+  "address": "192.0.2.10",
+  "tcp_ports": [22, 25, 993],
+  "expected_tcp_ports": [22, 25, 993],
+  "ssh_port": 22,
+  "tls_ports": [993],
+  "smtp_starttls_ports": [25],
+  "verify_tls": true,
+  "mail_policy": true,
+  "dkim_selectors": ["selector1"]
+}
+```
+
+Gebruik `--infra-discovery pad/naar/nmap.xml` om één geslaagde inventaris
+voor hetzelfde IP en dezelfde toegestane poorten te hergebruiken. De
+rapportage onderscheidt geïmporteerd bewijs van een nieuwe Nmap-meting.
+Geïmporteerde resultaten kunnen verouderd zijn. FQDN's blijven aan het
+aangeleverde IP gekoppeld. Een DNS-antwoord kan die pin niet veranderen.
+
+`verify_tls` (of `--infra-verify-tls`) valideert de certificaatketen en
+identiteit met de truststore van de omgeving. Certificaatafwijzingen worden
+configuratiebevindingen met de verificatiereden als bewijs. De
+SMTP STARTTLS-controle doet alleen een begroeting, EHLO en STARTTLS.
+De rapporten tonen per toegestane poort de discovery-, SSH- en TLS-dekking.
+Het netwerkbudget geldt ook voor deze nieuwe controles.

@@ -3,12 +3,36 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 SCAN = Path(__file__).resolve().parents[1] / 'scan.sh'
 
 
 class InfrastructureTests(unittest.TestCase):
+    def test_scope_file_reuses_only_matching_discovery(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scope = root / 'scope.json'
+            evidence = root / 'nmap.xml'
+            scope.write_text(json.dumps({'schema_version': 1, 'target': 'fixture.example',
+                                         'address': '192.0.2.1', 'tcp_ports': [2222],
+                                         'expected_tcp_ports': []}))
+            command = ['bash', str(SCAN), '@' + str(scope), '--profile', 'infra',
+                       '--infra-discovery', str(evidence)]
+            for port, expected in ((2222, 0), (2223, 2)):
+                evidence.write_text(f'<nmaprun scanner="nmap"><host>'
+                                    f'<address addr="192.0.2.1" addrtype="ipv4"/><ports>'
+                                    f'<port protocol="tcp" portid="{port}"><state state="open"/></port>'
+                                    f'</ports></host><runstats><finished exit="success"/></runstats></nmaprun>')
+                run = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                self.assertEqual(run.returncode, expected, run.stderr)
+                if expected == 0:
+                    output = Path(run.stdout.split('Infrastructure assessment: ')[-1].strip())
+                    report = json.loads((output / 'infrastructure.json').read_text())
+                    self.assertEqual(report['discovery_source'], 'IMPORTED')
+                    self.assertEqual(report['network_exposure'][0]['classification'], 'UNEXPECTED')
+
     def test_scope_errors_before_network_execution(self):
         cases = [
             ('example.org', ['--infra-ports', '22'], 'explicitly authorized'),
@@ -53,7 +77,6 @@ class InfrastructureTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv('WEBSCANNER_LOOPBACK_SSH_TEST') == '1', 'requires isolated loopback')
     def test_direct_tls_on_a_non_http_port(self):
         import ssl
-        from tempfile import TemporaryDirectory
         import threading
 
         with TemporaryDirectory() as tmp, socket.socket() as listener:
@@ -90,6 +113,10 @@ class InfrastructureTests(unittest.TestCase):
                 result = subprocess.run(['bash', str(SCAN), '127.0.0.1', '--profile', 'infra',
                                          '--infra-ports', port, '--infra-tls-ports', port],
                                         capture_output=True, text=True, timeout=15)
+                verified = subprocess.run(['bash', str(SCAN), '127.0.0.1', '--profile', 'infra',
+                                           '--infra-ports', port, '--infra-tls-ports', port,
+                                           '--infra-verify-tls'],
+                                          capture_output=True, text=True, timeout=15)
             finally:
                 done.set()
                 worker.join(2)
@@ -100,3 +127,58 @@ class InfrastructureTests(unittest.TestCase):
             self.assertTrue(report['tls'][0]['version'].startswith('TLS'))
             self.assertEqual(len(report['tls'][0]['certificate_sha256']), 64)
             self.assertIn('ISO/IEC 27001:2022 A.8.24', report['control_mapping'])
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            verified_out = Path(verified.stdout.split('Infrastructure assessment: ')[-1].strip())
+            findings = json.loads((verified_out / 'findings.json').read_text())['findings']
+            self.assertEqual(findings[0]['template'], 'tls-certificate-rejected')
+
+    @unittest.skipUnless(os.getenv('WEBSCANNER_LOOPBACK_SSH_TEST') == '1', 'requires isolated loopback')
+    def test_smtp_starttls_with_local_server(self):
+        import ssl
+        import threading
+
+        with TemporaryDirectory() as tmp, socket.socket() as listener:
+            cert, key = Path(tmp) / 'cert.pem', Path(tmp) / 'key.pem'
+            subprocess.run(['openssl', 'req', '-config', '/dev/null', '-x509', '-newkey', 'rsa:2048',
+                            '-nodes', '-subj', '/CN=fixture.example', '-days', '1',
+                            '-keyout', str(key), '-out', str(cert)],
+                           check=True, capture_output=True, timeout=8)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            listener.settimeout(8)
+            port = str(listener.getsockname()[1])
+            observed = []
+
+            def serve():
+                with listener.accept()[0] as connection, connection.makefile('rb') as stream:
+                    connection.settimeout(5)
+                    connection.sendall(b'220 fixture.example SMTP\r\n')
+                    observed.append(stream.readline())
+                    connection.sendall(b'250-fixture.example\r\n250 STARTTLS\r\n')
+                    observed.append(stream.readline())
+                    connection.sendall(b'220 Begin TLS\r\n')
+                    with context.wrap_socket(connection, server_side=True):
+                        pass
+
+            worker = threading.Thread(target=serve, daemon=True)
+            worker.start()
+            evidence = Path(tmp) / 'nmap.xml'
+            evidence.write_text(f'<nmaprun scanner="nmap"><host><address addr="127.0.0.1" '
+                                f'addrtype="ipv4"/><ports><port protocol="tcp" portid="{port}">'
+                                f'<state state="open"/></port></ports></host>'
+                                f'<runstats><finished exit="success"/></runstats></nmaprun>')
+            scope = Path(tmp) / 'scope.json'
+            scope.write_text(json.dumps({'schema_version': 1, 'target': '127.0.0.1',
+                                         'tcp_ports': [int(port)], 'smtp_starttls_ports': [int(port)]}))
+            run = subprocess.run(['bash', str(SCAN), '@' + str(scope), '--profile', 'infra',
+                                  '--infra-discovery', str(evidence)],
+                                 capture_output=True, text=True, timeout=12)
+            worker.join(8)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(observed, [b'ehlo [127.0.0.1]\r\n', b'STARTTLS\r\n'])
+            output = Path(run.stdout.split('Infrastructure assessment: ')[-1].strip())
+            report = json.loads((output / 'infrastructure.json').read_text())
+            self.assertEqual(report['tls'][0]['mode'], 'smtp-starttls')
+            self.assertEqual(report['tls'][0]['status'], 'OBSERVED')

@@ -199,6 +199,17 @@ def main():
                 infrastructure = candidate
         except (OSError, ValueError):
             pass
+    if infrastructure is not None:
+        for observation in infrastructure.get('tls', []):
+            if observation.get('status') == 'CERTIFICATE_REJECTED':
+                service = f"{args.target}:{observation['port']}"
+                rule = 'tls-certificate-rejected'
+                findings.append({
+                    'id': hashlib.sha256(f'{rule}|{service}'.encode()).hexdigest()[:16],
+                    'scanner': 'infra-tls', 'title': 'TLS-certificaatvalidatie afgewezen',
+                    'severity': 'medium', 'target': service, 'template': rule,
+                    'evidence': [str(observation.get('detail', ''))],
+                })
     inventory = load_inventory(out / "nmap.xml")
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
@@ -266,13 +277,19 @@ def main():
     body += '</section>'
     if infrastructure is not None:
         body += '<section id="infrastructure"><h2>Netwerkexposure</h2>'
-        body += f'<p>Geautoriseerd IP: {esc(infrastructure["address"])} | Nmap-import: {esc(infrastructure["network_status"])} | <a href="infrastructure.json">Infrastructuurbewijs</a></p>'
+        body += f'<p>Geautoriseerd IP: {esc(infrastructure["address"])} | Nmap-import: {esc(infrastructure["network_status"])} ({esc(infrastructure.get("discovery_source", ""))}) | <a href="infrastructure.json">Infrastructuurbewijs</a></p>'
         body += '<ul>'
         for item in infrastructure['network_exposure']:
             body += f'<li>{item["port"]}/tcp | {esc(item["classification"])}</li>'
         body += '</ul>'
+        if infrastructure.get('coverage'):
+            body += '<table><thead><tr><th>TCP-poort</th><th>Discovery</th><th>SSH</th><th>TLS</th></tr></thead><tbody>'
+            for service in infrastructure['coverage']:
+                body += '<tr>' + ''.join(f'<td>{esc(str(service[key]))}</td>'
+                                        for key in ('port', 'discovery', 'ssh', 'tls')) + '</tr>'
+            body += '</tbody></table>'
         for item in infrastructure.get('tls', []):
-            details = ' '.join(item.get(key, '') or '' for key in ('version', 'cipher', 'certificate_sha256'))
+            details = ' '.join(item.get(key, '') or '' for key in ('mode', 'version', 'cipher', 'certificate_validation', 'certificate_sha256'))
             body += f'<p>TLS {item["port"]}/tcp | {esc(item["status"])} | {esc(details)}</p>'
         body += '<p>' + esc(', '.join(infrastructure['control_mapping'])) + '</p></section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'

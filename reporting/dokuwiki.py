@@ -42,8 +42,12 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                      '^ TCP-poort ^ Classificatie ^'])
         for service in infrastructure['network_exposure']:
             rows.append('| ' + clean(service['port']) + ' | ' + clean(service['classification']) + ' |')
+        if infrastructure.get('coverage'):
+            rows.extend(['', '^ TCP-poort ^ Discovery ^ SSH ^ TLS ^'])
+            for service in infrastructure['coverage']:
+                rows.append('| ' + ' | '.join(clean(service[key]) for key in ('port', 'discovery', 'ssh', 'tls')) + ' |')
         for item in infrastructure.get('tls', []):
-            details = ' '.join(item.get(key, '') or '' for key in ('version', 'cipher', 'certificate_sha256'))
+            details = ' '.join(item.get(key, '') or '' for key in ('mode', 'version', 'cipher', 'certificate_validation', 'certificate_sha256'))
             rows.append('TLS ' + clean(item['port']) + '/tcp ' + clean(item['status']) + ' ' + clean(details))
         rows.append('ISO-referenties voor technisch bewijs: ' + clean(', '.join(infrastructure['control_mapping'])))
     waf=manifest.get('security_controls',{}).get('crowdsec_appsec',{})
