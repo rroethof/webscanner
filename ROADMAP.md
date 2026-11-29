@@ -78,3 +78,12 @@ De optionele SSH-controle gebruikt ssh-audit 3.3.0 voor één expliciet
 geautoriseerd IP-endpoint dat in de actuele inventaris als open SSH is
 herkend. De rapportages tonen de uitvoering en genormaliseerde
 algoritmebevindingen. Algemene servicegestuurde selectie staat nog open.
+
+### Mailbeleid
+
+`--with-mail-policy` gebruikt checkdmarc 6.0.4 voor SPF, DMARC, MTA-STS
+en TLS-RPT op de al verzamelde TXT-records. Een expliciete DKIM-selector
+activeert een afzonderlijke TXT-query en sleutelrecordcontrole. De
+rapportages bevatten de status en configuratiebevindingen zonder dubbele
+SPF- of DMARC-bevindingen. Validatie van externe DNS-verwijzingen, DKIM-
+sleutelsterkte en het HTTPS-beleidsbestand van MTA-STS staan nog open.

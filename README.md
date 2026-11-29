@@ -112,7 +112,7 @@ De scanner maakt per run een map met de ruwe tooluitvoer en aanvullende rapporta
 | `scanner-exitcodes.tsv` | Werkelijke exitcodes van geregistreerde scannerprocessen |
 | `scanner-status.tsv` | Expliciete statuscorrecties, zoals `PARTIAL` en `NOT_APPLICABLE` |
 | `scan-manifest.json` | Doel, profiel, scannerstatussen, dekking en beperkingen |
-| `findings.json` | Genormaliseerde Nuclei-, DNS- en SSH-bevindingen |
+| `findings.json` | Genormaliseerde bevindingen uit Nuclei-, DNS-, mail- en SSH-controles |
 | `report.html` | Zelfstandig offline dashboard |
 | `report-legacy.html` | Oorspronkelijk uitgebreid UIkit-rapport |
 | `report.dokuwiki.txt` | Technisch scanoverzicht voor DokuWiki |
@@ -280,3 +280,28 @@ Exitcodes 2 en 3 duiden bij geldige algoritme-uitvoer op waarschuwingen of
 configuratiebevindingen. `ssh-audit-raw.json` bevat de ongewijzigde
 standaarduitvoer. Manifest, HTML, DokuWiki en `findings.json` nemen de
 uitkomst op. Onbekende algoritmen blijven als ruwe waarneming beschikbaar.
+
+## Mailbeleid beoordelen met checkdmarc
+
+Gebruik `--with-mail-policy` bij een reguliere scan. Dit activeert de
+bestaande DNS-beleidsverzameling en valideert de verkregen SPF-, DMARC-,
+MTA-STS- en TLS-RPT-TXT-records met de parsers uit checkdmarc 6.0.4.
+`--skip-dns` heeft voorrang. Voeg bekende DKIM-selectors toe met
+`--dkim-selector NAME`, maximaal tien per scan. De DKIM-controle vraagt
+alleen de genoemde selectors op en controleert onder meer het public-key-tag
+en de Base64-codering.
+
+`--mail-policy-timeout` begrenst de checkdmarc-stap op 1–120 seconden,
+standaard 30. De voorafgaande DNS-beleidsverzameling houdt haar eigen
+querytime-outs. De nieuwe module volgt geen DNS-aliases of externe
+SPF-verwijzingen en haalt het MTA-STS-beleidsbestand niet via HTTPS op.
+Checks die aanvullend DNS-bewijs nodig hebben, worden als gedeeltelijk
+gerapporteerd. DKIM-sleutelsterkte en volledige MTA-STS-beleidsvalidatie
+vallen buiten deze dekking.
+
+`checkdmarc.json` bevat de ongewijzigde parserresultaten voor succesvol
+geparseerde records, de status per controle en DKIM-DNS-bewijs. Het
+scanmanifest en de offline rapporten tonen de uitvoeringsstatus. Relevante
+configuratieproblemen verschijnen in `findings.json`. Dubbele SPF- en
+DMARC-records blijven bevindingen van de bestaande DNS-beleidscontrole.
+[checkdmarc 6.0.4](https://pypi.org/project/checkdmarc/6.0.4/)

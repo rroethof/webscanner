@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from dns_policy import load_policy
 from inventory import inventory_rows, load_inventory
+from mail_policy import read_result as read_mail_policy
 from ssh_crypto import read_result
 
 TOOLS = [
@@ -167,6 +168,16 @@ def main():
         scans.append({'name': 'dns-policy', 'title': 'DNS policy', 'status': status,
                       'note': 'Exacte DNS-namen en beperkte SPF- en DMARC-controles',
                       'files': [name for name in sources if (out / name).is_file()]})
+    mail_policy = None if 'dns' in skipped else read_mail_policy(out / 'checkdmarc.json', args.target)
+    if mail_policy is None and 'dns' not in skipped and 'checkdmarc' in exitcodes:
+        mail_policy = {'status': 'FAILED', 'findings': []}
+    if mail_policy is not None:
+        findings.extend(mail_policy['findings'])
+        mail_policy['exit_code'] = exitcodes.get('checkdmarc')
+        scans.append({'name': 'checkdmarc', 'title': 'Mail policy', 'status': mail_policy['status'],
+                      'note': 'SPF, DMARC, MTA-STS en TLS-RPT via DNS. DKIM met aangeleverde selectors.',
+                      'files': [name for name in ('checkdmarc.json', 'checkdmarc_console.txt')
+                                if (out / name).is_file()]})
     ssh_audit = None if 'ssh_audit' in skipped else read_result(out, fallback='ssh-audit' in exitcodes)
     if ssh_audit is not None:
         findings.extend(ssh_audit['findings'])
@@ -184,6 +195,7 @@ def main():
     manifest={
        "inventory": inventory,
        "ssh_audit": ssh_audit,
+       "mail_policy": mail_policy,
        "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
       'product':'Ronny WebScanner','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
       'profile':args.profile,'created_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),

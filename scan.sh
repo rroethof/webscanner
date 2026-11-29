@@ -53,6 +53,9 @@ ${BOLD}Options:${RESET}
   --check-deps          Check tool availability and exit
   --dns-policy DOMAIN   Query DNS policy records for one domain and print JSON
   --with-dns-policy     Check DNS policy for the target hostname during a scan
+  --with-mail-policy    Validate scoped DNS mail policy with checkdmarc
+  --dkim-selector NAME  Add a known DKIM selector (repeatable, maximum 10)
+  --mail-policy-timeout SECONDS  Total checkdmarc stage limit, 1–120 (default: 30)
   --no-log-timestamps   Do not prefix combined scan.log with UTC timestamps
   --previous DIR        Compare with previous run directory (mounted inside container)
   --nuclei-rate N       Nuclei requests/second (baseline/webapp: 10, extended: 20)
@@ -102,7 +105,7 @@ if [[ "${1:-}" == "--dns-policy" ]]; then
 fi
 
 if [[ "${1:-}" == "--check-deps" ]]; then
-    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f ssh-audit python3)
+    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f ssh-audit checkdmarc python3)
     missing=0
     for tool in "${tools[@]}"; do
         if command -v "$tool" >/dev/null 2>&1; then printf '[OK] %s\n' "$tool"; else printf '[MISSING] %s\n' "$tool"; ((missing+=1)); fi
@@ -124,6 +127,9 @@ SKIP_RECON=false
 SKIP_SUBDOMAINS=false
 SKIP_DNS=false
 WITH_DNS_POLICY=false
+WITH_MAIL_POLICY=false
+MAIL_POLICY_TIMEOUT=30
+DKIM_SELECTORS=()
 SKIP_PORTS=false
 SKIP_NMAP=false
 SKIP_SSH_AUDIT=false
@@ -161,6 +167,9 @@ while [[ $# -gt 0 ]]; do
         --skip-fingerprint)  SKIP_FINGERPRINT=true ;;
         --skip-recon)        SKIP_RECON=true ;;
         --skip-subdomains)   SKIP_SUBDOMAINS=true ;;
+        --with-mail-policy)  WITH_MAIL_POLICY=true; WITH_DNS_POLICY=true ;;
+        --dkim-selector)     [[ $# -ge 2 ]] || { echo "$1 requires a selector" >&2; exit 2; }; DKIM_SELECTORS+=("$2"); shift ;;
+        --mail-policy-timeout) [[ $# -ge 2 ]] || { echo "$1 requires seconds" >&2; exit 2; }; MAIL_POLICY_TIMEOUT="$2"; shift ;;
         --with-dns-policy)   WITH_DNS_POLICY=true ;;
         --skip-dns)          SKIP_DNS=true ;;
         --skip-ports)        SKIP_PORTS=true ;;
@@ -190,6 +199,15 @@ done
 
 if [[ ! "$SSH_AUDIT_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( SSH_AUDIT_TIMEOUT > 120 )); then
     printf 'SSH audit timeout must be between 1 and 120 seconds\n' >&2
+    exit 2
+fi
+
+if [[ ! "$MAIL_POLICY_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( MAIL_POLICY_TIMEOUT > 120 )); then
+    printf 'Mail policy timeout must be between 1 and 120 seconds\n' >&2
+    exit 2
+fi
+if (( ${#DKIM_SELECTORS[@]} > 10 )) || { (( ${#DKIM_SELECTORS[@]} > 0 )) && [[ "$WITH_MAIL_POLICY" != true ]]; }; then
+    printf 'Specify up to ten DKIM selectors with --with-mail-policy\n' >&2
     exit 2
 fi
 
@@ -468,6 +486,17 @@ if [[ "${SKIP_DNS}" == "false" ]]; then
             ok "DNS policy queries finished"
         else
             warn "DNS policy could not complete; inspect console output"
+        fi
+    fi
+    if [[ "$WITH_MAIL_POLICY" == true ]]; then
+        MAIL_POLICY_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/mail_policy.py
+        if [[ ! -f "$MAIL_POLICY_SCRIPT" ]]; then
+            MAIL_POLICY_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/mail_policy.py"
+        fi
+        if ! run_logged checkdmarc "${OUT_DIR}/checkdmarc_console.txt" \
+            timeout --kill-after=2 "$MAIL_POLICY_TIMEOUT" python3 "$MAIL_POLICY_SCRIPT" \
+            "$TARGET_URI" "$OUT_DIR" -- "${DKIM_SELECTORS[@]}"; then
+            warn "Mail policy assessment could not complete; inspect console output"
         fi
     fi
     info "dnsx..."

@@ -98,7 +98,7 @@ RUN curl -fsSL --retry 3 --retry-all-errors \
 
 # Python applications in a dedicated virtual environment.
 RUN python3 -m venv /opt/scanner-venv \
-    && /opt/scanner-venv/bin/pip install --no-cache-dir arjun shodan censys wafw00f ssh-audit==3.3.0
+    && /opt/scanner-venv/bin/pip install --no-cache-dir arjun shodan censys wafw00f ssh-audit==3.3.0 checkdmarc==6.0.4
 
 # WhatWeb
 RUN git clone --depth 1 https://github.com/urbanadventurer/WhatWeb.git /opt/whatweb \

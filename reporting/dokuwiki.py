@@ -57,6 +57,11 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                      'Uitvoeringsstatus: ' + clean(ssh_audit['status']),
                      'Uitvoeringsgegevens: ssh-audit.json',
                      'Ruwe tooluitvoer: ssh-audit-raw.json indien beschikbaar'])
+    mail_policy = manifest.get('mail_policy')
+    if mail_policy is not None:
+        rows.extend(['', '===== Mailbeleid =====',
+                     'Uitvoeringsstatus: ' + clean(mail_policy['status']),
+                     'Technisch bewijs: checkdmarc.json indien beschikbaar'])
     dns_policy = manifest.get('dns_policy')
     if dns_policy is not None:
         rows.extend(['', '===== DNS-beleid =====',

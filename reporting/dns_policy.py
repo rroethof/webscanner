@@ -68,8 +68,11 @@ def query(name, record_type):
     if status[1] == 'NOERROR':
         for line in response.stdout.splitlines():
             fields = line.split(maxsplit=4)
-            if len(fields) == 5 and fields[0].lower() == name and fields[2:4] == ['IN', record_type]:
-                result['records'].append(fields[4])
+            if len(fields) == 5 and fields[0].lower() == name and fields[2] == 'IN':
+                if fields[3] == record_type:
+                    result['records'].append(fields[4])
+                elif fields[3] == 'CNAME':
+                    result['alias'] = fields[4]
     return result
 
 
