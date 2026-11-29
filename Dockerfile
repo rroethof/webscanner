@@ -58,7 +58,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # -----------------------------------------------------------------------------
 # Stage 2: Runtime image (same Debian generation as builder for CGO/glibc)
 # -----------------------------------------------------------------------------
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS scanner
 
 ENV DEBIAN_FRONTEND=noninteractive \
     ZAP_DIR=/opt/zap \
@@ -182,3 +182,15 @@ VOLUME ["/output"]
 WORKDIR /output
 ENTRYPOINT ["/usr/local/bin/scan.sh"]
 CMD ["--help"]
+
+
+# Optional Chromium variant. The regular image remains the default target.
+FROM scanner AS browser
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
+RUN useradd --create-home --shell /usr/sbin/nologin browser-scan \
+    && /opt/scanner-venv/bin/pip install --no-cache-dir playwright==1.64.1 \
+    && /opt/scanner-venv/bin/python3 -m playwright install --with-deps chromium \
+    && chmod -R a+rX /opt/playwright-browsers \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM scanner AS default

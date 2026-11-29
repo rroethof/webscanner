@@ -443,3 +443,42 @@ versie en CVE wordt als aanvullend afhankelijkheidsbewijs toegevoegd.
 Versieherkenning berust op de beschikbare signaturen en kan bij zwaar
 getransformeerde bundles onvolledig zijn.
 [Retire.js 6.1.2](https://www.npmjs.com/package/retire/v/6.1.2)
+
+## Browserobservatie met Playwright
+
+Bouw de optionele browserimage met
+`docker build --target browser -t ronny-webscanner:browser .`.
+Die bevat Playwright 1.64.1 en de bijbehorende Chromium-build. De
+standaardimage bevat Chromium niet. De browserstap draait als een aparte
+non-rootgebruiker met ingeschakelde Chromium-sandbox. Gebruik een Docker-
+seccompprofiel dat de benodigde user namespaces toestaat. Als de sandbox
+niet start, faalt de browserstap. Behoud de sandbox en gebruik bij voorkeur
+containerlimieten voor geheugen en processen.
+[Playwright Docker-documentatie](https://playwright.dev/python/docs/docker)
+
+Gebruik in een webprofiel `--with-playwright --playwright-address IP`.
+De browser observeert het opgegeven hoofddocument en toegestane
+subresources binnen dezelfde HTTP(S)-origin. Alle toegestane requests
+gebruiken het opgegeven IP. Navigatie naar andere pagina's, redirects,
+externe requests en andere HTTP-methoden dan GET en HEAD worden
+geblokkeerd. WebSocket-pogingen worden geregistreerd zonder verbinding
+met de server. De module vult geen formulieren in en stuurt geen
+authenticatiegegevens mee.
+
+Het manifest, `browser.json`, HTML en DokuWiki tonen CSP, mixed content,
+cookie-attributen en aantallen consolefouten, API- en WebSocket-pogingen.
+Externe verwijzingen blijven beperkt tot origins. API-paden worden gehasht.
+De module bewaart geen cookie-inhoud, responsheaders met sessiewaarden,
+querystrings of consoleberichten. `--playwright-screenshot` bewaart
+optioneel de zichtbare pagina als bewijs. Behandel screenshots als
+gevoelige scanuitvoer. Gebruik alleen anonieme doelen zonder secrets in
+de opgegeven scan-URL.
+
+Verzamelde JavaScript-responsen gaan automatisch naar Retire.js wanneer
+die stap beschikbaar is. Een expliciete `--retirejs-assets`-map heeft
+voorrang. `--skip-playwright` en `--skip-retirejs` zijn onafhankelijk.
+Standaard gelden een totale looptijd van 25 seconden, 4 MiB per respons,
+32 MiB totaal en maximaal 100 requests. Gebruik `--playwright-timeout`
+en `--playwright-max-bytes` om de eerste twee grenzen aan te passen.
+Sites die redirects, externe scripts, cookies, gecomprimeerde responsen
+of ingelogde sessies vereisen kunnen hierdoor slechts deels renderen.

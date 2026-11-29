@@ -116,3 +116,12 @@ vastgepinde database, bestandsgrootte- en looptijdlimieten en ISO- en
 OWASP-verwijzingen. De rapportage koppelt exact overeenkomend
 Nuclei-bewijs en bestaande OSV-afhankelijkheidsinformatie. Automatische
 assetverzameling valt buiten deze module.
+
+### Browserobservatie
+
+De optionele Playwright/Chromium-image bevat een afzonderlijke
+browserstap voor één gepinde web-origin. De module observeert client-side
+gedrag zonder authenticatie of browserinteracties, draagt verzameld
+JavaScript over aan Retire.js en rapporteert scopeblokkades en
+geanonimiseerde browserwaarnemingen. Authenticated browserflows en het
+volgen van redirects vallen buiten deze eerste versie.

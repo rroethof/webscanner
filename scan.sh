@@ -98,6 +98,12 @@ ${BOLD}Skip Flags:${RESET}
   --retirejs-timeout N  Retire.js time limit in seconds (default: 45)
   --retirejs-max-bytes N Maximum bytes per asset (default: 4194304)
   --skip-retirejs       Disable Retire.js asset analysis
+  --with-playwright    Observe one authorized web origin with sandboxed Chromium
+  --playwright-address IP  Explicit authorized IPv4 or IPv6 address
+  --playwright-timeout N   Overall browser timeout in seconds (default: 25)
+  --playwright-max-bytes N Maximum bytes per response (default: 4194304)
+  --playwright-screenshot Save an optional screenshot as evidence
+  --skip-playwright    Disable browser analysis
   --skip-nuclei         Skip Nuclei vulnerability scanning
   --skip-botblocker     Skip nginx bad bot blocker validation
   --bot-sample N        Bad-bot random sample size per category (default: 50)
@@ -126,6 +132,15 @@ if [[ "${1:-}" == "--check-deps" ]]; then
     for tool in "${tools[@]}"; do
         if command -v "$tool" >/dev/null 2>&1; then printf '[OK] %s\n' "$tool"; else printf '[MISSING] %s\n' "$tool"; ((missing+=1)); fi
     done
+    if [[ -d /opt/playwright-browsers ]]; then
+        if python3 -c 'from pathlib import Path; from playwright.sync_api import sync_playwright; p=sync_playwright().start(); ok=Path(p.chromium.executable_path).is_file(); p.stop(); raise SystemExit(not ok)' >/dev/null 2>&1; then
+            printf '[OK] Playwright Chromium\n'
+        else
+            printf '[MISSING] Playwright Chromium\n'; ((missing+=1))
+        fi
+    else
+        printf '[OPTIONAL] Playwright Chromium (browser image target)\n'
+    fi
     ((missing==0))
     exit $?
 fi
@@ -163,6 +178,12 @@ SKIP_XSS=false
 SKIP_SQLMAP=false
 SKIP_OSV=false
 SKIP_RETIREJS=false
+SKIP_PLAYWRIGHT=false
+WITH_PLAYWRIGHT=false
+PLAYWRIGHT_ADDRESS=""
+PLAYWRIGHT_TIMEOUT=25
+PLAYWRIGHT_MAX_BYTES=4194304
+PLAYWRIGHT_SCREENSHOT=()
 RETIREJS_ASSETS=""
 RETIREJS_TIMEOUT=45
 RETIREJS_MAX_BYTES=4194304
@@ -211,6 +232,17 @@ while [[ $# -gt 0 ]]; do
         --skip-arjun)        SKIP_ARJUN=true ;;
         --skip-xss)          SKIP_XSS=true ;;
         --skip-sqlmap)       SKIP_SQLMAP=true ;;
+        --with-playwright) WITH_PLAYWRIGHT=true ;;
+        --skip-playwright) SKIP_PLAYWRIGHT=true ;;
+        --playwright-screenshot) PLAYWRIGHT_SCREENSHOT=(--screenshot) ;;
+        --playwright-address|--playwright-timeout|--playwright-max-bytes)
+                             [[ $# -ge 2 && -n "$2" ]] || { echo "$1 requires a value" >&2; exit 2; }
+                             case "$1" in
+                                 --playwright-address) PLAYWRIGHT_ADDRESS="$2" ;;
+                                 --playwright-timeout) PLAYWRIGHT_TIMEOUT="$2" ;;
+                                 --playwright-max-bytes) PLAYWRIGHT_MAX_BYTES="$2" ;;
+                             esac
+                             shift ;;
         --retirejs-assets|--retirejs-timeout|--retirejs-max-bytes)
                              [[ $# -ge 2 && -n "$2" ]] || { echo "$1 requires a value" >&2; exit 2; }
                              case "$1" in
@@ -249,6 +281,14 @@ if [[ ! "$RETIREJS_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( RETIREJS_TIMEOUT > 600
    [[ ! "$RETIREJS_MAX_BYTES" =~ ^[1-9][0-9]{0,7}$ ]] || (( RETIREJS_MAX_BYTES > 16777216 )); then
     printf 'Retire.js limits are 1–600 seconds and 1–16777216 bytes per file\n' >&2
     exit 2
+fi
+if [[ "$WITH_PLAYWRIGHT" == true && "$SKIP_PLAYWRIGHT" == false ]]; then
+    if [[ "$PROFILE" == infra || -z "$PLAYWRIGHT_ADDRESS" ]] ||
+       [[ ! "$PLAYWRIGHT_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( PLAYWRIGHT_TIMEOUT > 120 )) ||
+       [[ ! "$PLAYWRIGHT_MAX_BYTES" =~ ^[1-9][0-9]{0,7}$ ]] || (( PLAYWRIGHT_MAX_BYTES > 16777216 )); then
+        printf 'Playwright requires a web profile, an IP pin and valid resource limits\n' >&2
+        exit 2
+    fi
 fi
 if [[ "$PROFILE" == infra ]]; then
     if [[ "$SKIP_NMAP" == true || "$ALLOW_OAST" == true ]]; then
@@ -1001,6 +1041,35 @@ if [[ "${SKIP_OSV}" == "false" ]]; then
     fi
 else
     warn "OSV-Scanner skipped (--skip-osv)"
+fi
+
+if [[ "$WITH_PLAYWRIGHT" == true && "$SKIP_PLAYWRIGHT" == false ]]; then
+    BROWSER_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/browser.py
+    if [[ ! -f "$BROWSER_SCRIPT" ]]; then
+        BROWSER_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/browser.py"
+    fi
+    BROWSER_COMMAND=(python3 "$BROWSER_SCRIPT")
+    BROWSER_OUT="$OUT_DIR"
+    if (( EUID == 0 )) && id browser-scan >/dev/null 2>&1 && command -v runuser >/dev/null; then
+        BROWSER_OUT=$(mktemp -d /tmp/webscanner-browser.XXXXXX)
+        chown browser-scan "$BROWSER_OUT"
+        BROWSER_COMMAND=(runuser -u browser-scan -- env -i
+            "PATH=/opt/scanner-venv/bin:/usr/bin:/bin" "HOME=$BROWSER_OUT"
+            "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers" python3 "$BROWSER_SCRIPT")
+    fi
+    if ! run_logged playwright "${OUT_DIR}/playwright_console.txt" \
+        timeout --kill-after=2 "$PLAYWRIGHT_TIMEOUT" "${BROWSER_COMMAND[@]}" --max-bytes "$PLAYWRIGHT_MAX_BYTES" \
+        "${PLAYWRIGHT_SCREENSHOT[@]}" -- "$TARGET_URI" "$PLAYWRIGHT_ADDRESS" "$BROWSER_OUT"; then
+        warn "Playwright analysis could not complete; inspect console output"
+    fi
+    if [[ "$BROWSER_OUT" != "$OUT_DIR" ]]; then
+        for item in browser.json browser.png javascript; do
+            if [[ -e "$BROWSER_OUT/$item" && ! -L "$BROWSER_OUT/$item" && ! -e "$OUT_DIR/$item" ]]; then
+                mv -- "$BROWSER_OUT/$item" "$OUT_DIR/$item"
+            fi
+        done
+        rm -rf -- "$BROWSER_OUT"
+    fi
 fi
 
 if [[ "$SKIP_RETIREJS" == false ]]; then
@@ -1786,7 +1855,7 @@ if [[ -f /usr/local/lib/ronny-webscanner/reporting/generate.py ]]; then
         --out "${OUT_DIR}" --target "${TARGET_URI}" --profile "${PROFILE}" \
         --version "${VER}" \
         "${PREVIOUS_ARGS[@]}" \
-        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSH_AUDIT SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV RETIREJS NUCLEI BOTBLOCKER ZAP; do
+        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSH_AUDIT SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV PLAYWRIGHT RETIREJS NUCLEI BOTBLOCKER ZAP; do
             var="SKIP_${flag}"; [[ "${!var}" == true ]] && printf ' --skipped %s' "${flag,,}"
         done) \
         || warn "Offline report generation failed; report-legacy.html remains"

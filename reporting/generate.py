@@ -4,6 +4,7 @@ import argparse, datetime, html, json, pathlib, re, hashlib
 from urllib.parse import urlparse
 
 from dns_policy import load_policy
+from browser import safe_url
 from retirejs import correlate, identifiers, link_osv, read_result as read_retirejs
 from inventory import inventory_rows, load_inventory
 from mail_policy import read_result as read_mail_policy
@@ -52,7 +53,8 @@ def load_nuclei(out):
         classification = info.get('classification')
         cves = classification.get('cve-id') if isinstance(classification, dict) else []
         findings.append({'id':fingerprint,'scanner':'nuclei','title':str(name),'severity':severity,'target':matched,
-                         'template':template, 'cve': identifiers([cves] if isinstance(cves, str) else cves, r'CVE-\d{4}-\d{4,}')})
+                         'template':template, 'matcher': obj.get('matcher-name'),
+                         'cve': identifiers([cves] if isinstance(cves, str) else cves, r'CVE-\d{4}-\d{4,}')})
     return findings
 
 def nuclei_coverage(out):
@@ -164,6 +166,36 @@ def main():
     nuclei_findings = load_nuclei(out)
     dns_policy = None if "dns" in skipped else load_policy(out / "dns-policy.json", args.target)
     findings = nuclei_findings + (dns_policy["findings"] if dns_policy else [])
+    browser = None
+    if 'playwright' not in skipped:
+        try:
+            evidence = json.loads((out / 'browser.json').read_text(encoding='utf-8'))
+            if evidence['status'] not in {'COMPLETED', 'PARTIAL', 'FAILED'}:
+                raise ValueError('Invalid browser status')
+            if evidence['status'] != 'FAILED' and evidence.get('origin') != safe_url(args.target):
+                raise ValueError('Browser evidence does not match the scan origin')
+            browser = evidence
+        except FileNotFoundError:
+            if 'playwright' in exitcodes:
+                browser = {'status': 'FAILED', 'findings': []}
+        except (OSError, ValueError, TypeError, KeyError):
+            browser = {'status': 'FAILED', 'findings': []}
+    if browser is not None:
+        for finding in browser['findings']:
+            duplicate = next((item for item in nuclei_findings
+                              if finding['template'] == 'browser-csp-missing'
+                              and item['template'] == 'http-missing-security-headers'
+                              and item['matcher'] == 'content-security-policy'
+                              and item['target'].rstrip('/') == args.target.rstrip('/')), None)
+            if duplicate is None:
+                findings.append(finding)
+            else:
+                duplicate.setdefault('browser_evidence', []).append('browser.json')
+        browser['control_mapping'] = ['OWASP A05:2021', 'ISO/IEC 27001:2022 A.8.26']
+        scans.append({'name': 'playwright', 'title': 'Playwright Chromium', 'status': browser['status'],
+                      'note': browser.get('detail', 'Observatie van één geautoriseerde web-origin'),
+                      'files': [name for name in ('browser.json', 'browser.png', 'playwright_console.txt')
+                                if (out / name).is_file()]})
     javascript = None
     if 'retirejs' not in skipped:
         javascript = read_retirejs(out, args.target, exitcodes.get('retirejs'))
@@ -231,6 +263,7 @@ def main():
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
        "inventory": inventory,
+       "browser": browser,
        "javascript": javascript,
        "infrastructure": infrastructure,
        "ssh_audit": ssh_audit,
@@ -321,6 +354,13 @@ def main():
                     body += f'<li>{esc(measurement["check"])} | {esc(measurement["detail"])}</li>'
                 body += '</ul></details>'
         body += '<p>' + esc(', '.join(infrastructure['control_mapping'])) + '</p></section>'
+    if browser is not None:
+        body += f'<section id="browser"><h2>Browserobservaties</h2><p>{esc(browser["status"])}</p>'
+        for label, key in (('JavaScript-assets', 'javascript_assets'), ('API-verzoeken', 'api_requests'),
+                           ('WebSocket-pogingen', 'websocket_attempts'), ('Consolefouten', 'console_errors'),
+                           ('CSP-overtredingen', 'csp_violations'), ('Geblokkeerd', 'blocked')):
+            body += f'<p>{label}: {esc(str(browser.get(key, "onbekend")))}</p>'
+        body += '</section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'
     for s in scans:
         links=''.join(f'<a href="{esc(n,quote=True)}">{esc(n)}</a>' for n in s['files'] if n not in {'scan.log'})

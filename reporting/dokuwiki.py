@@ -90,6 +90,16 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
         rows.extend(['', '===== DNS-beleid =====',
                      'Uitvoeringsstatus: ' + dns_policy['status'],
                      'Technisch bewijs: dns-policy.json'])
+    browser = manifest.get('browser')
+    if browser is not None:
+        rows.extend(['', '===== Browserobservaties =====',
+                     'Uitvoeringsstatus: ' + clean(browser['status']),
+                     'JavaScript-assets: ' + clean(browser.get('javascript_assets', 'onbekend')),
+                     'API-verzoeken: ' + clean(browser.get('api_requests', 'onbekend')),
+                     'WebSocket-pogingen: ' + clean(browser.get('websocket_attempts', 'onbekend')),
+                     'CSP-overtredingen: ' + clean(browser.get('csp_violations', 'onbekend')),
+                     'Technisch bewijs: browser.json en optioneel browser.png',
+                     'Referenties: OWASP A05:2021 en ISO/IEC 27001:2022 A.8.26'])
     javascript = manifest.get('javascript')
     if javascript is not None:
         rows.extend(['', '===== JavaScript-libraries =====',
