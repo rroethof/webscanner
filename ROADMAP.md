@@ -1,0 +1,71 @@
+# Roadmap Ronny WebScanner
+
+## Fase 1 — Betrouwbaarheid en veilige uitvoering
+
+| Onderdeel | Bevinding in de huidige implementatie | Werk |
+| --- | --- | --- |
+| CLI en profielen | De CLI neemt één doel aan en leidt de hostname af met tekstsplitsing. IPv6-literals passen niet in die aanpak. | Gebruik één gevalideerde doelrepresentatie en test URL's, hostnames, poorten en IPv4/IPv6. Sinds deze wijziging is `baseline` het standaardprofiel. |
+| Scope | Katana begrenst de crawl op hostname. De tweede filter controleert de origin voordat de gevonden URL's worden doorgegeven. Deze filter weigert nu ook ambigue URL's, waaronder URL's met poort 0. | Voeg defensieve scopebewaking toe voor redirects, DNS-wijzigingen en uitgaand verkeer van subprocessen. Test IPv4 en IPv6 afzonderlijk. |
+| Logging en evidence | `run_logged` registreert de exitcode en duur van geselecteerde tools. Samengestelde stappen hebben minder consistente statusinformatie. Ruwe resultaten kunnen gevoelige gegevens bevatten. | Dek onderbrekingen, logschrijffouten en ontbrekende eindgebeurtenissen af. Leg versies en SHA256-checksums vast en voeg geteste secrets-redactie toe. |
+| Container | De Dockerfile gebruikt meerdere dynamisch opgehaalde versies, waaronder Go-tools met `@latest`, ZAP en Nuclei-templates. | Pin versies, image-digests en gegevensbestanden. Verifieer downloads en valideer de build op de ondersteunde architecturen. Leg benodigde capabilities vast en genereer een SBOM. |
+| Rapportage | Het offline dashboard en de DokuWiki-export zijn beschikbaar. Het legacyrapport gebruikt externe UIkit-assets en verwerkt enkele dynamische waarden rechtstreeks in HTML. | Escaping en offline werking afzonderlijk testen. |
+| Tests | Er zijn fixtures voor scope, rapportage, Nuclei-diagnostiek, vergelijking, logging en security-control-bewijs. | Voeg tests toe voor CLI, interrupties, logschrijffouten, redirect- en DNS-beleid en de Docker-build. |
+
+## Fase 2 — Findings en rapportage
+
+Begin met het bestaande Nuclei-model en leg per bewijsbron vast welk vastgesteld gedrag een finding ondersteunt. Normaliseer bestaande uitvoer per scanner, met versiegebonden fixtures en behoud van de ruwe bron. Scheid de uitvoeringsstatus van de bevinding. Een versie-indicatie krijgt een lagere zekerheid dan direct bewijs. Voeg deduplicatie toe op basis van de combinatie van asset, service en controle. Houd bestaande fingerprints en vergelijkingsbestanden bruikbaar.
+
+De huidige vergelijking controleert doel, profiel en Nuclei-status. Voeg vergelijkbaarheid van templateversies en instellingen toe voordat verdwenen bevindingen inhoudelijk worden geïnterpreteerd. Breid JSON, HTML en DokuWiki uit met inventarisatie, bereik van controles en concrete beperkingen. Beoordeel PDF en SARIF als optionele exports.
+
+## Fase 3 — Service-inventaris en infrastructuur
+
+Scheid assets, adressen, hostnames, virtuele hosts en services. De huidige Nmap-aanroep gebruikt al versiedetectie, maar de resultaten sturen het vervolgproces niet en de fallback begint met enkele vaste webpoorten. Offline import van bestaande Nmap-XML is geïmplementeerd voor IPv4 en IPv6 in JSON, HTML en DokuWiki. Services worden gededupliceerd per IP-adres, protocol en poort. Het model bewaart de waargenomen poortstatus, Nmap-detectiemethode en aanwezige NSE-script-ID’s. Fixtures valideren afwijkende poorten, beide adresfamilies en gedeeltelijke, ontbrekende en ongeldige XML. Gebruik hetzelfde datamodel voor IPv4 en IPv6. Werk daarna SSH-, DNS-, mail- en TLS-beoordeling uit op basis van aantoonbare meerwaarde per controle.
+
+## Fase 4 — Web, browser en API
+
+Voor aanvullende dekking zijn bestaande NSE-waarnemingen het eerste
+uitgangspunt. `ssl-cert` kan certificaatbewijs leveren bij TLS-services en
+`ssh-hostkey` kan publieke SSH-sleutels identificeren. De import legt vast
+welke scripts in de XML zijn waargenomen. Nuclei ondersteunt ook passieve
+verwerking van opgeslagen HTTP-responsen. De compatibiliteit per template en
+met de versie in de container moet nog met fixtures worden gevalideerd.
+[ssl-cert](https://nmap.org/nsedoc/scripts/ssl-cert.html) ·
+[ssh-hostkey](https://nmap.org/nsedoc/scripts/ssh-hostkey.html) ·
+[Nuclei-documentatie](https://github.com/projectdiscovery/nuclei-docs/blob/main/docs/nuclei/get-started.md)
+
+Leg eerst de hiaten vast die met de huidige HTTP-uitvoer niet zichtbaar zijn. Beoordeel browsermetingen voor client-side gedrag en gebruik aangeleverde specificaties voor offline API-inventarisatie en contractcontrole. Ontwerp de verwerking van sessies en tokens samen met scopebewaking, secrets-redactie en gecontroleerde testdata.
+
+## Fase 5 — Security controls, verrijking en auditbewijs
+
+Behoud de scheiding tussen WAF-detectie, blokkadebewijs en uitvoeringsdekking. De CrowdSec-classificatie verwerkt aangeleverd bewijs. Nuclei-foutdiagnostiek staat daar afzonderlijk van. Breid dezelfde bewijsregels uit naar aanvullende platformen. Maak CVE-verrijking optioneel en leg aanvullende dekkingsstatussen en toepasselijke OWASP- en ISO-verwijzingen per controle vast. Rapporteer technisch bewijs met reikwijdte en beperkingen.
+
+## Fase 6 — Integratie en releasevalidatie
+
+Valideer parsers met lokale fixtures en werk de documentatie bij met uitvoeringsgedrag, resourcegebruik en bekende beperkingen per profiel. Meet bouwtijd, imagegrootte en verwerkingskosten met reproduceerbare inputs. Releasevalidatie omvat installatie, CLI-compatibiliteit, rapportages en een buildmatrix.
+
+## Toolselectie
+
+Voorlopige selectie voor nader onderzoek. Toets vóór opname de vastgepinde upstreamversie, licentie, dependencies, resourcegebruik, Docker-build, outputschema en bewijsbetrouwbaarheid. Beoordeel voor netwerktools ook scope, belasting en foutafhandeling. Praktische metingen en compatibiliteit zijn nog niet gevalideerd.
+
+| Kandidaat | Aandachtspunt |
+| --- | --- |
+| [ssh-audit](https://github.com/jtesta/ssh-audit) | SSH-algoritmen en beleidsbevindingen. Test schemawijzigingen in JSON per versie. |
+| [SSLyze](https://github.com/nabla-c0d3/sslyze) | JSON als tweede TLS-bewijsbron. Eerst aantonen welke dekking ontbreekt in testssl.sh. |
+| [Playwright](https://playwright.dev/) | Browserbewijs voor onder meer client-side gedrag. Weeg de browsers en runtime-dependencies af tegen de extra dekking. |
+| [Schemathesis](https://schemathesis.readthedocs.io/) | Contracttests op basis van API-schema's. Beoordeel primair voor afzonderlijke testomgevingen met gecontroleerde data. |
+| [Feroxbuster](https://github.com/epi052/feroxbuster) | Overlap met Gobuster en ffuf. Recursie moet aantoonbaar extra dekking bieden voordat toevoeging zinvol is. |
+| [Retire.js](https://github.com/RetireJS/retire.js) | Analyse van aangeleverde JavaScript-assets. Valideer versieherkenning op gebundelde en geminificeerde fixtures. |
+| [DNSRecon](https://github.com/darkoperator/dnsrecon) | Vergelijk de gewenste DNS-recorddekking met DNSX en directe DNS-queries. |
+| [checkdmarc](https://github.com/domainaware/checkdmarc) | Kandidaat voor mailbeleid, met onder meer SPF- en DMARC-validatie. Scheid DNS-fouten van beleidsbevindingen. |
+| [tlsx](https://github.com/projectdiscovery/tlsx) | Vergelijk TLS-inventarisatie en exports met testssl.sh en de bestaande Nmap-resultaten. |
+| [Nmap NSE](https://nmap.org/nsedoc/) | Bestaande dependency. Beoordeel iedere controle afzonderlijk op verkeer, bewijs en toepasselijkheid. |
+| [Nuclei](https://docs.projectdiscovery.io/tools/nuclei/overview) | Begin met templateversies, dekkingsregistratie en betrouwbare vergelijking. |
+| [ZAP Automation Framework](https://www.zaproxy.org/docs/automate/automation-framework/) | Vergelijk plan- en rapportagegedrag met de bestaande ZAP-integratie. |
+| [Syft](https://github.com/anchore/syft) | Aanvullende kandidaat voor een SBOM van de eigen scannercontainer. |
+
+### DNS-beleidsbewijs
+
+De afzonderlijke optie `--dns-policy` verzamelt CAA- en TXT-bewijs voor één
+expliciet opgegeven domein. De JSON-uitvoer vermeldt ontbrekende namen,
+lege antwoorden en resolverfouten afzonderlijk. Inhoudelijke beleidsvalidatie
+en opname in de assessmentrapportages staan nog open.
