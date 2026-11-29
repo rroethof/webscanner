@@ -391,10 +391,11 @@ De modi zijn `direct` voor impliciete TLS en `smtp`, `imap`, `pop3`,
 controle uit.
 
 De scanner gebruikt het geautoriseerde IP voor de verbinding en de
-opgegeven FQDN voor SNI en identiteit. Voor een numeriek doel blijft
-`--infra-verify-tls` beschikbaar om certificaatvalidatie tegen het IP en
-de lokale truststore uit te voeren, in combinatie met een directe
-handshake of SMTP STARTTLS op diezelfde poort.
+opgegeven FQDN voor SNI en identiteit. Met `--infra-verify-tls` of
+`"verify_tls": true` valideert de scanner de certificaatketen en de FQDN
+of het IP tegen de lokale truststore. Dit geldt ook wanneer de poort
+uitsluitend via de uitgebreide testssl.sh-configuratie is opgegeven,
+zowel voor directe TLS als voor de vijf STARTTLS-modi.
 
 Testssl.sh draait met de protocol-, cipher-, forward-secrecy- en
 certificaatcontroles. Het profiel start geen kwetsbaarheidstests,
@@ -404,7 +405,9 @@ van toepassing. De Nmap-snelheidslimiet geldt niet voor testssl.sh.
 
 Per poort bewaart de scanner `testssl-PORT.json` en de console-uitvoer.
 Het manifest, HTML en DokuWiki tonen welke categorieën zijn gerapporteerd
-en welke zijn overgeslagen of ontbreken. Eenzelfde certificaatafwijzing
+en welke gedeeltelijk zijn uitgevoerd, zijn overgeslagen of ontbreken.
+JSON en HTML tonen ook gerapporteerde meetwaarden, waaronder
+protocolversies, cipher suites en signature algorithms. Eenzelfde certificaatafwijzing
 uit de directe handshake en testssl.sh wordt één configuratiebevinding.
 De dekking hangt af van OpenSSL, het doel en het netwerkbudget.
 [Upstream-opties](https://github.com/testssl/testssl.sh/blob/e921d68e5e748cba438dd600b7e9923a1e1bd316/doc/testssl.1.md)

@@ -194,6 +194,10 @@ def main():
             raise ValueError('Testssl requires distinct authorized TCP ports')
         if args.infra_skip_testssl:
             testssl_services.clear()
+        if any(testssl_services.get(port, 'direct') != 'direct' for port in args.infra_tls_ports) or any(
+            testssl_services.get(port, 'smtp') != 'smtp' for port in args.infra_smtp_ports
+        ):
+            raise ValueError('TLS checks on the same port must use the same service mode')
         if not args.infra_ports:
             raise ValueError('Explicitly authorize at least one TCP port')
         if args.infra_expected_ports is not None and not set(args.infra_expected_ports) <= set(args.infra_ports):
@@ -278,9 +282,12 @@ def main():
     network_exposure = exposure(inventory, address, args.infra_ports, args.infra_expected_ports)
     open_ports = {item['port'] for item in network_exposure}
     tls = []
-    for port, mode in [(port, 'direct') for port in args.infra_tls_ports] + [
-        (port, 'smtp-starttls') for port in args.infra_smtp_ports
-    ]:
+    tls_modes = {port: 'direct' for port in args.infra_tls_ports}
+    tls_modes.update({port: 'smtp-starttls' for port in args.infra_smtp_ports})
+    if args.infra_verify_tls:
+        for port, mode in testssl_services.items():
+            tls_modes.setdefault(port, mode)
+    for port, mode in sorted(tls_modes.items()):
         if nmap_code or inventory['status'] != 'IMPORTED' or port not in open_ports:
             tls.append({'port': port, 'mode': mode, 'status': 'NOT_APPLICABLE'})
             continue
@@ -315,10 +322,12 @@ def main():
         if path.is_file():
             observation['source'] = path.name
         try:
-            coverage, findings = parse_testssl(path, str(address), port, f'{target}:{port}',
-                                               direct_verify_code=certificate_errors.get(port))
-            observation.update(coverage=coverage, findings=findings)
-            if 'REPORTED' not in coverage.values():
+            coverage, findings, measurements = parse_testssl(
+                path, str(address), port, f'{target}:{port}',
+                direct_verify_code=certificate_errors.get(port),
+            )
+            observation.update(coverage=coverage, findings=findings, measurements=measurements)
+            if not measurements:
                 observation['status'] = 'PARTIAL'
                 status = status or 1
         except (OSError, ValueError) as exc:
@@ -332,7 +341,7 @@ def main():
         'control_mapping': ['ISO/IEC 27001:2022 A.8.20', 'ISO/IEC 27001:2022 A.8.21'],
     }
     if (any(item['status'] in {'OBSERVED', 'CERTIFICATE_REJECTED'} for item in tls)
-            or any('REPORTED' in item['coverage'].values() for item in extended_tls)):
+            or any(item.get('measurements') for item in extended_tls)):
         report['control_mapping'].append('ISO/IEC 27001:2022 A.8.24')
     ssh_port = args.ssh_audit_endpoint[1] if args.ssh_audit_endpoint else None
     ssh_summary = out / 'ssh-audit.json'

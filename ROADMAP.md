@@ -100,3 +100,10 @@ optionele certificaatvalidatie en dekking per poort zijn toegevoegd.
 Testssl.sh is nu optioneel per geautoriseerde poort voor uitgebreide TLS-
 configuratiecontrole. STARTTLS-moduskeuzes omvatten SMTP, IMAP, POP3, FTP
 en LDAP. Bewijs en dekking worden per poort gerapporteerd.
+
+
+De lokale truststore en expliciete hostname- of IP-identiteit kunnen nu
+ook worden gevalideerd op poorten die uitsluitend via testssl.sh zijn
+geselecteerd. TLS-dekking onderscheidt gemengde categorieën met zowel
+resultaten als overgeslagen controles. JSON en HTML bevatten ook de
+gerapporteerde meetwaarden.

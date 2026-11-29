@@ -85,6 +85,7 @@ class InfrastructureTests(unittest.TestCase):
             key = Path(tmp) / 'key.pem'
             subprocess.run(['openssl', 'req', '-config', '/dev/null', '-x509', '-newkey', 'rsa:2048',
                             '-nodes', '-subj', '/CN=fixture.example', '-days', '1',
+                            '-addext', 'subjectAltName=DNS:fixture.example,IP:127.0.0.1',
                             '-keyout', str(key), '-out', str(cert)],
                            check=True, capture_output=True, timeout=8)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -118,6 +119,19 @@ class InfrastructureTests(unittest.TestCase):
                                            '--infra-ports', port, '--infra-tls-ports', port,
                                            '--infra-verify-tls'],
                                           capture_output=True, text=True, timeout=15)
+                trusted_env = {**os.environ, 'SSL_CERT_FILE': str(cert)}
+                for identity in ('127.0.0.1', 'fixture.example', 'wrong.example'):
+                    pin = [] if identity == '127.0.0.1' else ['--infra-address', '127.0.0.1']
+                    trusted = subprocess.run(
+                        ['bash', str(SCAN), identity, '--profile', 'infra', *pin,
+                         '--infra-ports', port, '--infra-tls-ports', port, '--infra-verify-tls'],
+                        env=trusted_env, capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(trusted.returncode, 0, trusted.stdout + trusted.stderr)
+                    trusted_out = Path(trusted.stdout.split('Infrastructure assessment: ')[-1].strip())
+                    trust = json.loads((trusted_out / 'infrastructure.json').read_text())['tls'][0]
+                    self.assertEqual(trust['certificate_validation'],
+                                     'REJECTED' if identity == 'wrong.example' else 'VERIFIED', trust)
                 if os.getenv('WEBSCANNER_LOOPBACK_TESTSSL_TEST') == '1':
                     expanded = subprocess.run(
                         ['bash', str(SCAN), '127.0.0.1', '--profile', 'infra', '--infra-ports', port,
@@ -132,7 +146,7 @@ class InfrastructureTests(unittest.TestCase):
                     self.assertIn(assessment['status'], {'COMPLETED', 'PARTIAL'}, str(assessment) + details[-1500:])
                     self.assertEqual(expanded.returncode, int(assessment['status'] == 'PARTIAL'), details)
                     self.assertEqual(assessment['coverage']['protocols'], 'REPORTED', details)
-                    self.assertEqual(assessment['coverage']['cipher_suites'], 'REPORTED', details)
+                    self.assertIn(assessment['coverage']['cipher_suites'], {'REPORTED', 'PARTIAL'}, details)
                     self.assertEqual(assessment['coverage']['certificate_chain'], 'REPORTED', details)
             finally:
                 done.set()
@@ -169,15 +183,18 @@ class InfrastructureTests(unittest.TestCase):
             observed = []
 
             def serve():
-                with listener.accept()[0] as connection, connection.makefile('rb') as stream:
-                    connection.settimeout(5)
-                    connection.sendall(b'220 fixture.example SMTP\r\n')
-                    observed.append(stream.readline())
-                    connection.sendall(b'250-fixture.example\r\n250 STARTTLS\r\n')
-                    observed.append(stream.readline())
-                    connection.sendall(b'220 Begin TLS\r\n')
-                    with context.wrap_socket(connection, server_side=True):
-                        pass
+                for _ in range(2):
+                    with listener.accept()[0] as connection, connection.makefile('rb') as stream:
+                        connection.settimeout(5)
+                        connection.sendall(b'220 fixture.example SMTP\r\n')
+                        observed.append(stream.readline())
+                        connection.sendall(b'250-fixture.example\r\n250 STARTTLS\r\n')
+                        observed.append(stream.readline())
+                        connection.sendall(b'220 Begin TLS\r\n')
+                        try:
+                            context.wrap_socket(connection, server_side=True).close()
+                        except ssl.SSLError:
+                            pass
 
             worker = threading.Thread(target=serve, daemon=True)
             worker.start()
@@ -192,9 +209,17 @@ class InfrastructureTests(unittest.TestCase):
             run = subprocess.run(['bash', str(SCAN), '@' + str(scope), '--profile', 'infra',
                                   '--infra-discovery', str(evidence)],
                                  capture_output=True, text=True, timeout=12)
+            verifier = SCAN.parent / 'reporting' / 'infra_tls.py'
+            strict = subprocess.run(['python3', str(verifier), '127.0.0.1', port, '5',
+                                     '--mode', 'smtp', '--verify'],
+                                    capture_output=True, text=True, timeout=7)
             worker.join(8)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertEqual(observed, [b'ehlo [127.0.0.1]\r\n', b'STARTTLS\r\n'])
+            self.assertEqual(observed[:2], [b'ehlo [127.0.0.1]\r\n', b'STARTTLS\r\n'])
+            self.assertTrue(observed[2].lower().startswith(b'ehlo '), observed)
+            self.assertEqual(observed[3].upper(), b'STARTTLS\r\n')
+            self.assertEqual(strict.returncode, 0, strict.stdout + strict.stderr)
+            self.assertEqual(json.loads(strict.stdout)['certificate_validation'], 'REJECTED')
             output = Path(run.stdout.split('Infrastructure assessment: ')[-1].strip())
             report = json.loads((output / 'infrastructure.json').read_text())
             self.assertEqual(report['tls'][0]['mode'], 'smtp-starttls')

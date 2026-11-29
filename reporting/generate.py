@@ -285,10 +285,10 @@ def main():
             body += f'<li>{item["port"]}/tcp | {esc(item["classification"])}</li>'
         body += '</ul>'
         if infrastructure.get('coverage'):
-            body += '<table><thead><tr><th>TCP-poort</th><th>Discovery</th><th>SSH</th><th>TLS</th></tr></thead><tbody>'
+            body += '<table><thead><tr><th>TCP-poort</th><th>Discovery</th><th>SSH</th><th>TLS</th><th>testssl.sh</th></tr></thead><tbody>'
             for service in infrastructure['coverage']:
-                body += '<tr>' + ''.join(f'<td>{esc(str(service[key]))}</td>'
-                                        for key in ('port', 'discovery', 'ssh', 'tls')) + '</tr>'
+                body += '<tr>' + ''.join(f'<td>{esc(str(service.get(key, "NOT_REQUESTED")))}</td>'
+                                        for key in ('port', 'discovery', 'ssh', 'tls', 'testssl')) + '</tr>'
             body += '</tbody></table>'
         for item in infrastructure.get('tls', []):
             details = ' '.join(item.get(key, '') or '' for key in ('mode', 'version', 'cipher', 'certificate_validation', 'certificate_sha256'))
@@ -299,6 +299,11 @@ def main():
             body += f'<p>testssl.sh {assessment["port"]}/tcp | {esc(assessment["mode"])} | {esc(assessment["status"])}{evidence}</p>'
             body += '<ul>' + ''.join(f'<li>{esc(key)}: {esc(value)}</li>'
                                     for key, value in assessment['coverage'].items()) + '</ul>'
+            for category, measurements in assessment.get('measurements', {}).items():
+                body += f'<details><summary>{esc(category)}</summary><ul>'
+                for measurement in measurements:
+                    body += f'<li>{esc(measurement["check"])} | {esc(measurement["detail"])}</li>'
+                body += '</ul></details>'
         body += '<p>' + esc(', '.join(infrastructure['control_mapping'])) + '</p></section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'
     for s in scans:

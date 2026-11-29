@@ -16,10 +16,13 @@ CHECKS = {
     'TLS1_2': ('protocols', None),
     'TLS1_3': ('protocols', None),
     'FS': ('forward_secrecy', 'tls-forward-secrecy'),
+    'FS_TLS12_sig_algs': ('signature_algorithms', 'tls-1.2-signature-algorithms'),
+    'FS_TLS13_sig_algs': ('signature_algorithms', 'tls-1.3-signature-algorithms'),
     'cert_chain_of_trust': ('certificate_chain', 'tls-certificate-chain'),
     'cert_trust': ('certificate_identity', 'tls-certificate-identity'),
     'cert_expirationStatus': ('certificate_validity', 'tls-certificate-validity'),
     'cert_notAfter': ('certificate_validity', 'tls-certificate-validity'),
+    'cert_notBefore': ('certificate_validity', 'tls-certificate-validity'),
     'cert_signatureAlgorithm': ('signature_algorithms', 'tls-certificate-signature'),
     'cert_keySize': ('key_lengths', 'tls-certificate-key-size'),
 }
@@ -104,6 +107,7 @@ def parse(path, address, port, target, direct_verify_code=None):
     if not isinstance(rows, list):
         raise ValueError('Expected flat testssl JSON')
     findings = {}
+    observations = {category: {} for category in COVERAGE}
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError('Malformed testssl check')
@@ -127,9 +131,14 @@ def parse(path, address, port, target, direct_verify_code=None):
         if re.search(r'not tested|cannot test|unable to test', detail, re.IGNORECASE):
             if coverage[category] == 'NOT_REPORTED':
                 coverage[category] = 'NOT_TESTED'
+            elif coverage[category] == 'REPORTED':
+                coverage[category] = 'PARTIAL'
             continue
-        coverage[category] = 'REPORTED'
+        coverage[category] = 'PARTIAL' if coverage[category] in {'NOT_TESTED', 'PARTIAL'} else 'REPORTED'
         severity = str(row.get('severity', '')).lower()
+        observations[category][(check, detail)] = {
+            'check': check, 'detail': detail, 'severity': severity,
+        }
         if rule is None or severity not in {'low', 'medium', 'high', 'critical'}:
             continue
         if category == DUPLICATE_CERTIFICATE_CATEGORY.get(direct_verify_code):
@@ -148,4 +157,6 @@ def parse(path, address, port, target, direct_verify_code=None):
         levels = ('low', 'medium', 'high', 'critical')
         if levels.index(severity) > levels.index(findings[rule]['severity']):
             findings[rule]['severity'] = severity
-    return coverage, list(findings.values())
+    return coverage, list(findings.values()), {
+        category: list(values.values()) for category, values in observations.items() if values
+    }

@@ -54,6 +54,8 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                         clean(assessment['mode']) + ' ' + clean(assessment['status']))
             for category, status in assessment['coverage'].items():
                 rows.append('  * ' + clean(category) + ': ' + clean(status))
+            if assessment.get('source'):
+                rows.append('  * Technisch bewijs: ' + clean(assessment['source']))
         rows.append('ISO-referenties voor technisch bewijs: ' + clean(', '.join(infrastructure['control_mapping'])))
     waf=manifest.get('security_controls',{}).get('crowdsec_appsec',{})
     rows.extend(['', '===== Security controls (afzonderlijke beoordeling) =====',
