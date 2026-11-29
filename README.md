@@ -305,3 +305,42 @@ scanmanifest en de offline rapporten tonen de uitvoeringsstatus. Relevante
 configuratieproblemen verschijnen in `findings.json`. Dubbele SPF- en
 DMARC-records blijven bevindingen van de bestaande DNS-beleidscontrole.
 [checkdmarc 6.0.4](https://pypi.org/project/checkdmarc/6.0.4/)
+
+## Infrastructuurprofiel
+
+```bash
+bash scan.sh 192.0.2.10 --profile infra \
+  --infra-ports 22,443,993 --infra-expected-ports 22,993 \
+  --ssh-audit-endpoint 192.0.2.10:22 --infra-tls-ports 993
+```
+
+Gebruik een letterlijk IPv4- of IPv6-adres. Voor een FQDN is een expliciete
+`--infra-address IP` vereist. Deze keuze koppelt de naam aan het toegestane
+adres. DNS-antwoorden wijzigen de netwerkbestemming niet. Geef maximaal
+128 afzonderlijke TCP-poorten op. `--infra-expected-ports none` classificeert
+alle open toegestane poorten als onverwacht. Zonder verwachtingen blijft
+de classificatie open. Een onverwacht open poort is exposure, geen
+bevestigde kwetsbaarheid.
+
+Nmap gebruikt een TCP-connectscan met één parallelle probe, maximaal één
+retry en `--infra-rate` (standaard 10) als Nmap-verkeerslimiet.
+`--infra-stage-timeout` begrenst Nmap, DNS-verzameling en elke directe
+TLS-stap. `--infra-timeout` begrenst alle netwerkstappen samen. Het offline
+rapport wordt daarna gemaakt. De limiet in Nmap geldt niet als algemene
+pakketlimiet voor SSH, DNS of TLS.
+
+Met `--ssh-audit-endpoint` schakelt de Nmap-run lichte versieherkenning in.
+De SSH-controle start alleen bij een bevestigde SSH-service binnen de
+toegestane TCP-scope. Voor een FQDN activeren `--with-dns-policy` en
+`--with-mail-policy` de bestaande beleidscontroles. `--infra-tls-ports`
+test expliciet opgegeven open poorten met één directe TLS-handshake. Ook
+niet-HTTP-services met impliciete TLS worden ondersteund. De handshake
+registreert de onderhandelde TLS-versie, cipher en certificaatvingerafdruk.
+STARTTLS, certificaatvertrouwen en volledige cipherdekking worden nog niet
+beoordeeld.
+
+`infrastructure.json`, het manifest, HTML en DokuWiki tonen exposure,
+TLS-waarnemingen en relevante ISO/IEC 27001:2022-verwijzingen. DNS-, mail-
+en SSH-configuratiebevindingen blijven in `findings.json`. Het profiel
+gebruikt geen Naabu, Nuclei of testssl.sh. De bestaande webprofielen
+blijven beschikbaar.

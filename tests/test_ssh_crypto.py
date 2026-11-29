@@ -109,6 +109,12 @@ exit 3
                         '--skip-ports', '--skip-fingerprint', '--skip-dns', '--skip-ssl',
                         '--skip-headers', '--skip-nikto', '--skip-cms', '--skip-nuclei',
                     ]
+                    if family == socket.AF_INET6:
+                        command = [
+                            'bash', str(ROOT / 'scan.sh'), address, '-o', output_name,
+                            '--profile', 'infra', '--infra-ports', str(port),
+                            '--ssh-audit-endpoint', target, '--ssh-audit-timeout', '8',
+                        ]
                     process = subprocess.run(command, capture_output=True, text=True, timeout=22)
                     self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
                     results = list((Path('/output') / output_name).glob('*/ssh-audit.json'))

@@ -34,6 +34,18 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
         for row in inventory_rows(inventory):
             cells = ['<nowiki>' + clean(value).replace('<', '‹').replace('>', '›') + '</nowiki>' for value in row]
             rows.append('| ' + ' | '.join(cells) + ' |')
+    infrastructure = manifest.get('infrastructure')
+    if infrastructure is not None:
+        rows.extend(['', '===== Netwerkexposure =====',
+                     'Geautoriseerd IP: ' + clean(infrastructure['address']),
+                     'Technisch bewijs: infrastructure.json',
+                     '^ TCP-poort ^ Classificatie ^'])
+        for service in infrastructure['network_exposure']:
+            rows.append('| ' + clean(service['port']) + ' | ' + clean(service['classification']) + ' |')
+        for item in infrastructure.get('tls', []):
+            details = ' '.join(item.get(key, '') or '' for key in ('version', 'cipher', 'certificate_sha256'))
+            rows.append('TLS ' + clean(item['port']) + '/tcp ' + clean(item['status']) + ' ' + clean(details))
+        rows.append('ISO-referenties voor technisch bewijs: ' + clean(', '.join(infrastructure['control_mapping'])))
     waf=manifest.get('security_controls',{}).get('crowdsec_appsec',{})
     rows.extend(['', '===== Security controls (afzonderlijke beoordeling) =====',
                  'Scanneruitvoering en testdekking blijven onafhankelijk van de beveiligingscontrole.',

@@ -87,3 +87,13 @@ activeert een afzonderlijke TXT-query en sleutelrecordcontrole. De
 rapportages bevatten de status en configuratiebevindingen zonder dubbele
 SPF- of DMARC-bevindingen. Validatie van externe DNS-verwijzingen, DKIM-
 sleutelsterkte en het HTTPS-beleidsbestand van MTA-STS staan nog open.
+
+### Infrastructuurprofiel
+
+`--profile infra` gebruikt één expliciet toegestaan IPv4- of IPv6-adres,
+bij een FQDN als afzonderlijke pin. Nmap inventariseert alleen de opgegeven
+TCP-poorten. JSON, HTML en DokuWiki tonen onverwacht bereikbare services
+afzonderlijk van configuratiebevindingen. Optionele controles omvatten
+bevestigde SSH-cryptografie, DNS- en mailbeleid en directe TLS-handshakes
+op opgegeven open poorten. STARTTLS, certificaatvalidatie en aanvullende
+toolintegraties staan nog open.

@@ -49,7 +49,14 @@ ${BOLD}Options:${RESET}
   -o PATH               Write results to /output/PATH (requires volume mount)
                         Omit to print summary to stdout
   --severity LEVEL      Nuclei severity filter (default: low,medium,high,critical)
-  --profile NAME        baseline | webapp | extended (default: baseline)
+  --profile NAME        baseline | webapp | extended | infra (default: baseline)
+  --infra-address IP    Explicit numeric target when using an infra FQDN
+  --infra-ports PORTS   Authorized TCP ports (required for infra)
+  --infra-expected-ports PORTS  Expected ports, or none
+  --infra-tls-ports PORTS       Authorized ports for a direct TLS handshake
+  --infra-timeout SECONDS       Infrastructure network time limit (default: 90)
+  --infra-stage-timeout SECONDS Limit per Nmap and DNS stage (default: 30)
+  --infra-rate N        Nmap rate limit (default: 10)
   --check-deps          Check tool availability and exit
   --dns-policy DOMAIN   Query DNS policy records for one domain and print JSON
   --with-dns-policy     Check DNS policy for the target hostname during a scan
@@ -122,6 +129,7 @@ SEVERITY="low,medium,high,critical"
 PROFILE="baseline"
 PREVIOUS_DIR=""
 REQUESTED_SKIPS=()
+INFRA_OPTIONS=()
 SKIP_FINGERPRINT=false
 SKIP_RECON=false
 SKIP_SUBDOMAINS=false
@@ -159,6 +167,9 @@ while [[ $# -gt 0 ]]; do
         -o)                  OUTPUT_PATH="$2"; shift ;;
         --severity)          SEVERITY="$2"; shift ;;
         --profile)           PROFILE="$2"; shift ;;
+        --infra-address|--infra-ports|--infra-expected-ports|--infra-tls-ports|--infra-timeout|--infra-stage-timeout|--infra-rate)
+                             [[ $# -ge 2 ]] || { echo "$1 requires a value" >&2; exit 2; }
+                             INFRA_OPTIONS+=("$1" "$2"); shift ;;
         --previous)          [[ $# -ge 2 ]] || { echo "--previous requires a path" >&2; exit 2; }; PREVIOUS_DIR="$2"; shift ;;
         --nuclei-rate)       [[ $# -ge 2 ]] || { echo "--nuclei-rate requires a number" >&2; exit 2; }; NUCLEI_RATE="$2"; shift ;;
         --nuclei-concurrency) [[ $# -ge 2 ]] || { echo "--nuclei-concurrency requires a number" >&2; exit 2; }; NUCLEI_CONCURRENCY="$2"; shift ;;
@@ -208,6 +219,35 @@ if [[ ! "$MAIL_POLICY_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( MAIL_POLICY_TIMEOUT
 fi
 if (( ${#DKIM_SELECTORS[@]} > 10 )) || { (( ${#DKIM_SELECTORS[@]} > 0 )) && [[ "$WITH_MAIL_POLICY" != true ]]; }; then
     printf 'Specify up to ten DKIM selectors with --with-mail-policy\n' >&2
+    exit 2
+fi
+
+if [[ "$PROFILE" == infra ]]; then
+    if [[ "$SKIP_NMAP" == true || "$ALLOW_OAST" == true ]]; then
+        printf 'The infra profile requires Nmap and does not support OAST\n' >&2
+        exit 2
+    fi
+    if [[ -n "$OUTPUT_PATH" ]]; then
+        INFRA_OPTIONS+=(-o "$OUTPUT_PATH")
+    fi
+    if [[ "$SKIP_DNS" == false ]]; then
+        [[ "$WITH_DNS_POLICY" == true ]] && INFRA_OPTIONS+=(--with-dns-policy)
+        [[ "$WITH_MAIL_POLICY" == true ]] && INFRA_OPTIONS+=(--with-mail-policy --mail-policy-timeout "$MAIL_POLICY_TIMEOUT")
+        for selector in "${DKIM_SELECTORS[@]}"; do
+            INFRA_OPTIONS+=("--dkim-selector=$selector")
+        done
+    fi
+    if [[ "$SKIP_SSH_AUDIT" == false && -n "$SSH_AUDIT_ENDPOINT" ]]; then
+        INFRA_OPTIONS+=(--ssh-audit-endpoint "$SSH_AUDIT_ENDPOINT" --ssh-audit-timeout "$SSH_AUDIT_TIMEOUT")
+    fi
+    INFRA_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/infra.py
+    if [[ ! -f "$INFRA_SCRIPT" ]]; then
+        INFRA_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/infra.py"
+    fi
+    exec python3 "$INFRA_SCRIPT" "${INFRA_OPTIONS[@]}" --version "$VER" -- "$TARGET_RAW"
+fi
+if (( ${#INFRA_OPTIONS[@]} )); then
+    printf 'Infrastructure options require --profile infra\n' >&2
     exit 2
 fi
 

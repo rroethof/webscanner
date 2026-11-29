@@ -190,10 +190,20 @@ def main():
     from nuclei_diagnostics import diagnose
     nuclei_diagnostics=diagnose(out/'nuclei_console.txt',coverage)
     execution_summary=execution_log_summary(out)
+    infrastructure = None
+    if args.profile == 'infra':
+        source = out / 'infrastructure.json'
+        try:
+            candidate = json.loads(source.read_text(encoding='utf-8'))
+            if isinstance(candidate, dict) and candidate.get('target') == args.target:
+                infrastructure = candidate
+        except (OSError, ValueError):
+            pass
     inventory = load_inventory(out / "nmap.xml")
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
        "inventory": inventory,
+       "infrastructure": infrastructure,
        "ssh_audit": ssh_audit,
        "mail_policy": mail_policy,
        "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
@@ -254,6 +264,17 @@ def main():
             body += '<tr>' + ''.join(f'<td>{esc(value)}</td>' for value in row) + '</tr>'
         body += '</tbody></table>'
     body += '</section>'
+    if infrastructure is not None:
+        body += '<section id="infrastructure"><h2>Netwerkexposure</h2>'
+        body += f'<p>Geautoriseerd IP: {esc(infrastructure["address"])} | Nmap-import: {esc(infrastructure["network_status"])} | <a href="infrastructure.json">Infrastructuurbewijs</a></p>'
+        body += '<ul>'
+        for item in infrastructure['network_exposure']:
+            body += f'<li>{item["port"]}/tcp | {esc(item["classification"])}</li>'
+        body += '</ul>'
+        for item in infrastructure.get('tls', []):
+            details = ' '.join(item.get(key, '') or '' for key in ('version', 'cipher', 'certificate_sha256'))
+            body += f'<p>TLS {item["port"]}/tcp | {esc(item["status"])} | {esc(details)}</p>'
+        body += '<p>' + esc(', '.join(infrastructure['control_mapping'])) + '</p></section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'
     for s in scans:
         links=''.join(f'<a href="{esc(n,quote=True)}">{esc(n)}</a>' for n in s['files'] if n not in {'scan.log'})

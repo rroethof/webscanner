@@ -1,0 +1,102 @@
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import unittest
+
+SCAN = Path(__file__).resolve().parents[1] / 'scan.sh'
+
+
+class InfrastructureTests(unittest.TestCase):
+    def test_scope_errors_before_network_execution(self):
+        cases = [
+            ('example.org', ['--infra-ports', '22'], 'explicitly authorized'),
+            ('127.0.0.1', ['--infra-ports', '22', '--infra-address', '127.0.0.2'], 'must match'),
+            ('::1', ['--infra-ports', '22', '--ssh-audit-endpoint', '[::1]:2222'], 'authorized TCP scope'),
+            ('::1', ['--infra-ports', '22', '--infra-expected-ports', '23'], 'expected TCP ports'),
+            ('127.0.0.1', ['--infra-ports', '22,zero'], 'individual TCP ports'),
+        ]
+        for target, options, error in cases:
+            with self.subTest(target=target, options=options):
+                run = subprocess.run(['bash', str(SCAN), target, '--profile', 'infra', *options],
+                                     capture_output=True, text=True, timeout=5)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn(error.lower(), run.stderr.lower())
+
+    @unittest.skipUnless(os.getenv('WEBSCANNER_LOOPBACK_SSH_TEST') == '1', 'requires isolated loopback')
+    def test_loopback_exposure_and_reports(self):
+        cases = [
+            (socket.AF_INET, '127.0.0.1', 'fixture.example', ['--infra-address', '127.0.0.1']),
+            (socket.AF_INET6, '::1', '::1', []),
+        ]
+        for family, address, target, scope in cases:
+            with self.subTest(address=address), socket.socket(family) as listener:
+                listener.bind((address, 0))
+                listener.listen()
+                port = listener.getsockname()[1]
+                run = subprocess.run(
+                    ['bash', str(SCAN), target, '--profile', 'infra', '--infra-ports', str(port),
+                     '--infra-expected-ports', 'none', *scope],
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                directory = Path(run.stdout.split('Infrastructure assessment: ')[-1].strip())
+                report = json.loads((directory / 'infrastructure.json').read_text())
+                self.assertEqual(report['address'], address)
+                self.assertEqual(report['authorized_tcp_ports'], [port])
+                self.assertEqual(report['network_exposure'][0]['classification'], 'UNEXPECTED')
+                self.assertIn('UNEXPECTED', (directory / 'report.html').read_text())
+                self.assertIn('UNEXPECTED', (directory / 'report.dokuwiki.txt').read_text())
+                self.assertEqual(json.loads((directory / 'findings.json').read_text())['findings'], [])
+
+    @unittest.skipUnless(os.getenv('WEBSCANNER_LOOPBACK_SSH_TEST') == '1', 'requires isolated loopback')
+    def test_direct_tls_on_a_non_http_port(self):
+        import ssl
+        from tempfile import TemporaryDirectory
+        import threading
+
+        with TemporaryDirectory() as tmp, socket.socket() as listener:
+            cert = Path(tmp) / 'cert.pem'
+            key = Path(tmp) / 'key.pem'
+            subprocess.run(['openssl', 'req', '-config', '/dev/null', '-x509', '-newkey', 'rsa:2048',
+                            '-nodes', '-subj', '/CN=fixture.example', '-days', '1',
+                            '-keyout', str(key), '-out', str(cert)],
+                           check=True, capture_output=True, timeout=8)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            listener.settimeout(0.1)
+            port = str(listener.getsockname()[1])
+            done = threading.Event()
+
+            def serve():
+                while not done.is_set():
+                    try:
+                        connection, _ = listener.accept()
+                    except TimeoutError:
+                        continue
+                    with connection:
+                        connection.settimeout(1)
+                        try:
+                            context.wrap_socket(connection, server_side=True).close()
+                        except OSError:
+                            pass
+
+            worker = threading.Thread(target=serve, daemon=True)
+            worker.start()
+            try:
+                result = subprocess.run(['bash', str(SCAN), '127.0.0.1', '--profile', 'infra',
+                                         '--infra-ports', port, '--infra-tls-ports', port],
+                                        capture_output=True, text=True, timeout=15)
+            finally:
+                done.set()
+                worker.join(2)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = Path(result.stdout.split('Infrastructure assessment: ')[-1].strip())
+            report = json.loads((output / 'infrastructure.json').read_text())
+            self.assertEqual(report['tls'][0]['status'], 'OBSERVED')
+            self.assertTrue(report['tls'][0]['version'].startswith('TLS'))
+            self.assertEqual(len(report['tls'][0]['certificate_sha256']), 64)
+            self.assertIn('ISO/IEC 27001:2022 A.8.24', report['control_mapping'])
