@@ -51,6 +51,12 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                  'Afgeronde scanners: '+clean(execution.get('finished_stages',0))+'.',
                  'Scanners met foutcode: '+clean(execution.get('failed_stages',0))+'.',
                  'Voor volledige uitvoer: scan.log, events.jsonl, logs/ en de originele scanneroutput.'])
+    ssh_audit = manifest.get('ssh_audit')
+    if ssh_audit is not None:
+        rows.extend(['', '===== SSH-cryptografie =====',
+                     'Uitvoeringsstatus: ' + clean(ssh_audit['status']),
+                     'Uitvoeringsgegevens: ssh-audit.json',
+                     'Ruwe tooluitvoer: ssh-audit-raw.json indien beschikbaar'])
     dns_policy = manifest.get('dns_policy')
     if dns_policy is not None:
         rows.extend(['', '===== DNS-beleid =====',

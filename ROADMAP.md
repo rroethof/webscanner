@@ -71,3 +71,10 @@ lege antwoorden en resolverfouten afzonderlijk. Bij een reguliere scan activeert
 Manifest, JSON-bevindingen, HTML en DokuWiki tonen de status en bevindingen.
 De huidige beleidsregels melden meerdere SPF- of DMARC-records op dezelfde
 exacte naam. Volledige beleidsvalidatie staat nog open.
+
+### SSH-cryptografie
+
+De optionele SSH-controle gebruikt ssh-audit 3.3.0 voor één expliciet
+geautoriseerd IP-endpoint dat in de actuele inventaris als open SSH is
+herkend. De rapportages tonen de uitvoering en genormaliseerde
+algoritmebevindingen. Algemene servicegestuurde selectie staat nog open.

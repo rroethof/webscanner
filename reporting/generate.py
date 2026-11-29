@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from dns_policy import load_policy
 from inventory import inventory_rows, load_inventory
+from ssh_crypto import read_result
 
 TOOLS = [
  ('whatweb','Fingerprint','fingerprint',['whatweb.txt','whatweb_console.txt']),
@@ -166,6 +167,13 @@ def main():
         scans.append({'name': 'dns-policy', 'title': 'DNS policy', 'status': status,
                       'note': 'Exacte DNS-namen en beperkte SPF- en DMARC-controles',
                       'files': [name for name in sources if (out / name).is_file()]})
+    ssh_audit = None if 'ssh_audit' in skipped else read_result(out, fallback='ssh-audit' in exitcodes)
+    if ssh_audit is not None:
+        findings.extend(ssh_audit['findings'])
+        scans.append({'name': 'ssh-audit', 'title': 'SSH audit', 'status': ssh_audit['status'],
+                      'note': ssh_audit.get('note', ''),
+                      'files': [name for name in ('ssh-audit.json', 'ssh-audit-raw.json', 'ssh-audit_console.txt')
+                                if (out / name).is_file()]})
     from security_controls import classify_evidence
     waf=classify_evidence(args.waf_evidence or out/'waf-evidence.json',args.target)
     from nuclei_diagnostics import diagnose
@@ -175,6 +183,7 @@ def main():
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
        "inventory": inventory,
+       "ssh_audit": ssh_audit,
        "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
       'product':'Ronny WebScanner','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
       'profile':args.profile,'created_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),

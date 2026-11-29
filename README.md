@@ -112,13 +112,13 @@ De scanner maakt per run een map met de ruwe tooluitvoer en aanvullende rapporta
 | `scanner-exitcodes.tsv` | Werkelijke exitcodes van geregistreerde scannerprocessen |
 | `scanner-status.tsv` | Expliciete statuscorrecties, zoals `PARTIAL` en `NOT_APPLICABLE` |
 | `scan-manifest.json` | Doel, profiel, scannerstatussen, dekking en beperkingen |
-| `findings.json` | Genormaliseerde Nuclei- en DNS-bevindingen |
+| `findings.json` | Genormaliseerde Nuclei-, DNS- en SSH-bevindingen |
 | `report.html` | Zelfstandig offline dashboard |
 | `report-legacy.html` | Oorspronkelijk uitgebreid UIkit-rapport |
 | `report.dokuwiki.txt` | Technisch scanoverzicht voor DokuWiki |
 | `comparison.json` | Vergelijking met een eerdere scan, indien aangevraagd |
 
-De rapportgenerator normaliseert Nuclei-bevindingen en bevindingen uit de optionele DNS-beleidscontrole. De ruwe uitvoer blijft beschikbaar als technisch bewijs.
+De rapportgenerator normaliseert Nuclei-bevindingen en bevindingen uit de optionele DNS- en SSH-controles. De ruwe uitvoer blijft beschikbaar als technisch bewijs.
 
 ### Uitvoeringslogging
 
@@ -256,3 +256,27 @@ exacte naam als configuratiebevinding. SPF- en DMARC-overerving, volledige
 beleidsvalidatie, DNSSEC, CAA-overerving en MTA-STS-inhoud vallen buiten
 de dekking. [SPF (RFC 7208)](https://www.rfc-editor.org/rfc/rfc7208.html) ·
 [DMARC (RFC 9989)](https://www.rfc-editor.org/rfc/rfc9989.html)
+
+## SSH-cryptografie beoordelen
+
+Geef bij een reguliere scan expliciet één toegestaan numeriek endpoint op
+met `--ssh-audit-endpoint 192.0.2.10:2222` of
+`--ssh-audit-endpoint '[2001:db8::10]:2222'`. De controle start alleen als
+een geslaagde Nmap-run exact dat IP en die TCP-poort als open SSH-service
+heeft geïdentificeerd met een protocolprobe. Een poortnaam uit de Nmap-tabel
+is onvoldoende. Als het numerieke IP ook de doelhost van de scan is, neemt
+Nmap de expliciet opgegeven poort mee. Bij een hostname moet de poort al
+in de bestaande Nmap-poortselectie vallen.
+`--skip-ssh-audit` heeft voorrang.
+
+De controle gebruikt SSH-handshakes voor protocol- en algoritmebeoordeling.
+Er zijn geen inloggegevens nodig en de verbinding gebruikt het opgegeven IP
+rechtstreeks. De snelheidstest van ssh-audit staat uit. Begrens de totale
+toollooptijd met `--ssh-audit-timeout` (1–120 seconden, standaard 15).
+[Upstream-opties voor ssh-audit 3.3.0](https://github.com/jtesta/ssh-audit/tree/v3.3.0)
+
+In `ssh-audit.json` staan de status, werkelijke tool-exitcode en looptijd.
+Exitcodes 2 en 3 duiden bij geldige algoritme-uitvoer op waarschuwingen of
+configuratiebevindingen. `ssh-audit-raw.json` bevat de ongewijzigde
+standaarduitvoer. Manifest, HTML, DokuWiki en `findings.json` nemen de
+uitkomst op. Onbekende algoritmen blijven als ruwe waarneming beschikbaar.

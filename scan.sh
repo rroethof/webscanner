@@ -66,6 +66,9 @@ ${BOLD}Skip Flags:${RESET}
   --skip-dns            Skip dnsx DNS enumeration
   --skip-ports          Skip naabu port scanning
   --skip-nmap           Skip Nmap service + script scan
+  --ssh-audit-endpoint ENDPOINT  Authorize one IPv4:port or [IPv6]:port for SSH cryptography assessment
+  --ssh-audit-timeout SECONDS    SSH audit time limit, 1–120 (default: 15)
+  --skip-ssh-audit      Disable SSH cryptography assessment
   --skip-ssl            Skip testssl.sh
   --skip-headers        Skip Mozilla Observatory
   --skip-nikto          Skip Nikto
@@ -99,7 +102,7 @@ if [[ "${1:-}" == "--dns-policy" ]]; then
 fi
 
 if [[ "${1:-}" == "--check-deps" ]]; then
-    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f python3)
+    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f ssh-audit python3)
     missing=0
     for tool in "${tools[@]}"; do
         if command -v "$tool" >/dev/null 2>&1; then printf '[OK] %s\n' "$tool"; else printf '[MISSING] %s\n' "$tool"; ((missing+=1)); fi
@@ -123,6 +126,9 @@ SKIP_DNS=false
 WITH_DNS_POLICY=false
 SKIP_PORTS=false
 SKIP_NMAP=false
+SKIP_SSH_AUDIT=false
+SSH_AUDIT_ENDPOINT=""
+SSH_AUDIT_TIMEOUT=15
 SKIP_SSL=false
 SKIP_HEADERS=false
 SKIP_NIKTO=false
@@ -158,6 +164,9 @@ while [[ $# -gt 0 ]]; do
         --with-dns-policy)   WITH_DNS_POLICY=true ;;
         --skip-dns)          SKIP_DNS=true ;;
         --skip-ports)        SKIP_PORTS=true ;;
+        --ssh-audit-endpoint) [[ $# -ge 2 ]] || { echo "$1 requires an endpoint" >&2; exit 2; }; SSH_AUDIT_ENDPOINT="$2"; shift ;;
+        --ssh-audit-timeout) [[ $# -ge 2 ]] || { echo "$1 requires seconds" >&2; exit 2; }; SSH_AUDIT_TIMEOUT="$2"; shift ;;
+        --skip-ssh-audit)    SKIP_SSH_AUDIT=true ;;
         --skip-nmap)         SKIP_NMAP=true ;;
         --skip-ssl)          SKIP_SSL=true ;;
         --skip-headers)      SKIP_HEADERS=true ;;
@@ -178,6 +187,11 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ ! "$SSH_AUDIT_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( SSH_AUDIT_TIMEOUT > 120 )); then
+    printf 'SSH audit timeout must be between 1 and 120 seconds\n' >&2
+    exit 2
+fi
 
 # Profiles apply before scanning; explicit --skip-* flags remain active.
 case "$PROFILE" in
@@ -212,6 +226,11 @@ done
 TARGET_URI="${TARGET_RAW%/}"
 [[ "${TARGET_URI}" != http* ]] && TARGET_URI="https://${TARGET_URI}"
 TARGET_HOST=$(echo "${TARGET_URI}" | sed 's|https\?://||' | cut -d'/' -f1 | cut -d':' -f1)
+
+TARGET_AUTHORITY="${TARGET_URI#*://}"
+if [[ "${TARGET_AUTHORITY}" =~ ^\[([0-9a-fA-F:.]+)\](:[0-9]+)?([/?#]|$) ]]; then
+    TARGET_HOST="${BASH_REMATCH[1]}"
+fi
 
 # -----------------------------------------------------------------------------
 # Output directory
@@ -365,7 +384,12 @@ fi
 # -----------------------------------------------------------------------------
 section "2/18 — Passive Recon (Shodan & Censys)"
 
-TARGET_IP=$(dig +short "${TARGET_HOST}" | grep -E '^[0-9]+\.' | head -1)
+TARGET_IP=""
+if [[ "${TARGET_HOST}" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+    TARGET_IP="${TARGET_HOST}"
+elif [[ "${TARGET_HOST}" != *:* ]]; then
+    TARGET_IP=$(dig +short "${TARGET_HOST}" | grep -E '^[0-9]+\.' | head -1 || true)
+fi
 
 if [[ "${SKIP_RECON}" == "false" ]]; then
     if [[ -n "${SHODAN_API_KEY:-}" ]]; then
@@ -483,15 +507,28 @@ fi
 # -----------------------------------------------------------------------------
 section "6/18 — Nmap Service & Script Scan"
 
+NMAP_COMPLETED=false
 if [[ "${SKIP_NMAP}" == "false" ]]; then
     info "nmap — scoped service detection, no broad NSE broadcast scripts..."
     if [[ -s "${OUT_DIR}/ports.txt" ]]; then
-        OPEN_PORTS=$(grep -oE ':[0-9]+' "${OUT_DIR}/ports.txt" | tr -d ':' | sort -u | tr '\n' ',' | sed 's/,$//')
+        OPEN_PORTS=$(sed -nE 's/^.*:([0-9]+)$/\1/p' "${OUT_DIR}/ports.txt" | sort -u | paste -sd, -)
+        OPEN_PORTS="${OPEN_PORTS:-80,443,8080,8443}"
     else
         OPEN_PORTS="80,443,8080,8443"
     fi
 
-    if run_logged nmap "${OUT_DIR}/nmap_console.txt" nmap -sV --version-light \
+    NMAP_FAMILY=()
+    [[ "${TARGET_HOST}" == *:* ]] && NMAP_FAMILY=(-6)
+    if [[ "${SKIP_SSH_AUDIT}" == false ]]; then
+        SSH_PORT="${SSH_AUDIT_ENDPOINT##*:}"
+        if [[ "$SSH_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( SSH_PORT <= 65535 )); then
+            if [[ "$SSH_AUDIT_ENDPOINT" == "[$TARGET_HOST]:$SSH_PORT" && "$TARGET_HOST" == *:* ]] ||
+               [[ "$SSH_AUDIT_ENDPOINT" == "$TARGET_HOST:$SSH_PORT" && "$TARGET_HOST" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+                [[ ",$OPEN_PORTS," == *",$SSH_PORT,"* ]] || OPEN_PORTS+=",$SSH_PORT"
+            fi
+        fi
+    fi
+    if run_logged nmap "${OUT_DIR}/nmap_console.txt" nmap "${NMAP_FAMILY[@]}" -sV --version-light \
         --script "http-title,http-headers,ssl-cert" \
         -p "${OPEN_PORTS}" \
         --open \
@@ -500,10 +537,27 @@ if [[ "${SKIP_NMAP}" == "false" ]]; then
         --host-timeout 600s \
         --max-retries 2 \
         "${TARGET_HOST}"
-    then ok "nmap process finished"; else warn "nmap failed or timed out"; fi
+    then NMAP_COMPLETED=true; ok "nmap process finished"; else warn "nmap failed or timed out"; fi
     info "nmap step finished (see status)"
 else
     warn "Nmap skipped (--skip-nmap)"
+fi
+
+if [[ "${SKIP_SSH_AUDIT}" == false && -n "${SSH_AUDIT_ENDPOINT}" ]]; then
+    if [[ "${NMAP_COMPLETED}" == true ]]; then
+        SSH_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/ssh_crypto.py
+        if [[ ! -f "${SSH_SCRIPT}" ]]; then
+            SSH_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/ssh_crypto.py"
+        fi
+        if ! run_logged ssh-audit "${OUT_DIR}/ssh-audit_console.txt" \
+            python3 "${SSH_SCRIPT}" "${OUT_DIR}" "${SSH_AUDIT_ENDPOINT}" "${SSH_AUDIT_TIMEOUT}"; then
+            warn "SSH cryptography assessment could not complete"
+        fi
+    elif [[ "${SKIP_NMAP}" == true ]]; then
+        warn "SSH cryptography assessment requires Nmap inventory"
+    else
+        warn "SSH cryptography assessment skipped after Nmap failure"
+    fi
 fi
 
 # -----------------------------------------------------------------------------
@@ -1615,7 +1669,7 @@ if [[ -f /usr/local/lib/ronny-webscanner/reporting/generate.py ]]; then
         --out "${OUT_DIR}" --target "${TARGET_URI}" --profile "${PROFILE}" \
         --version "${VER}" \
         "${PREVIOUS_ARGS[@]}" \
-        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV NUCLEI BOTBLOCKER ZAP; do
+        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSH_AUDIT SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV NUCLEI BOTBLOCKER ZAP; do
             var="SKIP_${flag}"; [[ "${!var}" == true ]] && printf ' --skipped %s' "${flag,,}"
         done) \
         || warn "Offline report generation failed; report-legacy.html remains"
