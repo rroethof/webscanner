@@ -34,7 +34,8 @@ def load_scan(directory):
         identifier = finding.get('id')
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError('findings.json bevat een bevinding zonder geldige identifier')
-        indexed[identifier] = finding
+        if finding.get('scanner', 'nuclei') == 'nuclei':
+            indexed[identifier] = finding
     return manifest, status, indexed
 
 def compare_scans(previous: Path, current: Path):

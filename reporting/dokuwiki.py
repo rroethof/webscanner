@@ -51,7 +51,12 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                  'Afgeronde scanners: '+clean(execution.get('finished_stages',0))+'.',
                  'Scanners met foutcode: '+clean(execution.get('failed_stages',0))+'.',
                  'Voor volledige uitvoer: scan.log, events.jsonl, logs/ en de originele scanneroutput.'])
-    rows.extend(['','===== Nuclei-bevindingen =====','',
+    dns_policy = manifest.get('dns_policy')
+    if dns_policy is not None:
+        rows.extend(['', '===== DNS-beleid =====',
+                     'Uitvoeringsstatus: ' + dns_policy['status'],
+                     'Technisch bewijs: dns-policy.json'])
+    rows.extend(['','===== Bevindingen =====','',
                  '^ Severity ^ Omschrijving ^ Getroffen URL ^ Referentie ^'])
     for f in findings:
         rows.append('| '+clean(f.get('severity','unknown'))+' | '+clean(f.get('title',''))+' | '+clean(f.get('target',''))+' | '+clean(f.get('id',''))+' |')
@@ -91,7 +96,7 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                  '', '===== Auditbewijs =====',
                  'De gegenereerde bestanden bevinden zich in dezelfde scanmap:',
                  '  * scan-manifest.json (scannerstatussen en scope)',
-                 '  * findings.json (genormaliseerde Nuclei-bevindingen)',
+                 '  * findings.json (genormaliseerde bevindingen)',
                  '  * report.html (offline dashboard)',
                  '  * events.jsonl (uitvoeringsgebeurtenissen, exitcodes en duur)',
                  '  * scan.log en logs/ (volledige logging, waar beschikbaar)',

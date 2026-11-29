@@ -52,6 +52,7 @@ ${BOLD}Options:${RESET}
   --profile NAME        baseline | webapp | extended (default: baseline)
   --check-deps          Check tool availability and exit
   --dns-policy DOMAIN   Query DNS policy records for one domain and print JSON
+  --with-dns-policy     Check DNS policy for the target hostname during a scan
   --no-log-timestamps   Do not prefix combined scan.log with UTC timestamps
   --previous DIR        Compare with previous run directory (mounted inside container)
   --nuclei-rate N       Nuclei requests/second (baseline/webapp: 10, extended: 20)
@@ -119,6 +120,7 @@ SKIP_FINGERPRINT=false
 SKIP_RECON=false
 SKIP_SUBDOMAINS=false
 SKIP_DNS=false
+WITH_DNS_POLICY=false
 SKIP_PORTS=false
 SKIP_NMAP=false
 SKIP_SSL=false
@@ -153,6 +155,7 @@ while [[ $# -gt 0 ]]; do
         --skip-fingerprint)  SKIP_FINGERPRINT=true ;;
         --skip-recon)        SKIP_RECON=true ;;
         --skip-subdomains)   SKIP_SUBDOMAINS=true ;;
+        --with-dns-policy)   WITH_DNS_POLICY=true ;;
         --skip-dns)          SKIP_DNS=true ;;
         --skip-ports)        SKIP_PORTS=true ;;
         --skip-nmap)         SKIP_NMAP=true ;;
@@ -435,6 +438,14 @@ fi
 section "4/18 — DNS Enumeration"
 
 if [[ "${SKIP_DNS}" == "false" ]]; then
+    if [[ "${WITH_DNS_POLICY}" == true ]]; then
+        if run_logged dns-policy "${OUT_DIR}/dns-policy_console.txt" \
+            "$BASH" "${BASH_SOURCE[0]}" --dns-policy --target-url "${TARGET_URI}" --output "${OUT_DIR}/dns-policy.json"; then
+            ok "DNS policy queries finished"
+        else
+            warn "DNS policy could not complete; inspect console output"
+        fi
+    fi
     info "dnsx..."
     printf '%s\n' "${TARGET_HOST}" > "${OUT_DIR}/dns-targets.txt"
     if run_logged dnsx "${OUT_DIR}/dnsx_console.txt" \

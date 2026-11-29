@@ -67,5 +67,7 @@ Voorlopige selectie voor nader onderzoek. Toets vóór opname de vastgepinde ups
 
 De afzonderlijke optie `--dns-policy` verzamelt CAA- en TXT-bewijs voor één
 expliciet opgegeven domein. De JSON-uitvoer vermeldt ontbrekende namen,
-lege antwoorden en resolverfouten afzonderlijk. Inhoudelijke beleidsvalidatie
-en opname in de assessmentrapportages staan nog open.
+lege antwoorden en resolverfouten afzonderlijk. Bij een reguliere scan activeert `--with-dns-policy` dezelfde controle.
+Manifest, JSON-bevindingen, HTML en DokuWiki tonen de status en bevindingen.
+De huidige beleidsregels melden meerdere SPF- of DMARC-records op dezelfde
+exacte naam. Volledige beleidsvalidatie staat nog open.

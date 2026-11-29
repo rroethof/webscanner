@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -47,6 +48,36 @@ class DNSPolicyTests(unittest.TestCase):
         self.assertEqual([q['status'] for q in output['queries']],
                          ['NOERROR', 'NOERROR', 'NXDOMAIN', 'SERVFAIL', 'NOERROR'])
         self.assertEqual(output['queries'][0]['records'], ['0 issue "ca.example"'])
+
+    def test_dns_findings_are_exported_and_bound_to_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            evidence = {
+                'schema_version': 1, 'domain': 'example.org', 'status': 'PARTIAL',
+                'queries': [
+                    {'name': 'example.org.', 'type': 'TXT', 'status': 'NOERROR',
+                     'records': ['"v=spf" "1 -all"', '"v=spf1 ~all"', '"unrelated"']},
+                    {'name': '_dmarc.example.org.', 'type': 'TXT', 'status': 'SERVFAIL',
+                     'records': ['"v=DMARC1; p=none"', '"v=DMARC1; p=reject"']},
+                ],
+            }
+            (root / 'dns-policy.json').write_text(json.dumps(evidence), encoding='utf-8')
+            generator = SCAN.parent / 'reporting' / 'generate.py'
+            for target, status, count in (
+                ('https://example.org:8443', 'PARTIAL', 1),
+                ('https://different.example.org', 'INVALID', 0),
+            ):
+                subprocess.run([sys.executable, str(generator), '--out', directory,
+                                '--target', target], check=True, capture_output=True)
+                manifest = json.loads((root / 'scan-manifest.json').read_text())
+                findings = json.loads((root / 'findings.json').read_text())['findings']
+                self.assertEqual(manifest['dns_policy']['status'], status)
+                self.assertEqual(manifest['metrics']['nuclei_findings'], 0)
+                self.assertEqual(len(findings), count)
+                if count:
+                    self.assertEqual(findings[0]['template'], 'spf-multiple')
+                    for report in ('report.html', 'report.dokuwiki.txt'):
+                        self.assertIn('Meerdere SPF-records', (root / report).read_text())
 
     def test_cli_rejects_ip_and_url(self):
         for target in ['192.0.2.1', 'https://example.org', 'bad..example.org']:

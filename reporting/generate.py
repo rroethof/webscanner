@@ -3,6 +3,7 @@
 import argparse, datetime, html, json, pathlib, re, hashlib
 from urllib.parse import urlparse
 
+from dns_policy import load_policy
 from inventory import inventory_rows, load_inventory
 
 TOOLS = [
@@ -154,7 +155,17 @@ def main():
     for name,display,group,files in TOOLS:
         status,detail=status_for(out,name,group,files,skipped,exitcodes,overrides,coverage)
         scans.append({'name':name,'title':display,'status':status,'note':detail,'files':[x for x in files if (out/x).is_file()]})
-    findings=load_nuclei(out)
+    nuclei_findings = load_nuclei(out)
+    dns_policy = None if "dns" in skipped else load_policy(out / "dns-policy.json", args.target)
+    findings = nuclei_findings + (dns_policy["findings"] if dns_policy else [])
+    if dns_policy is not None or ('dns' not in skipped and 'dns-policy' in exitcodes):
+        status = dns_policy['status'] if dns_policy else 'FAILED'
+        if status == 'INVALID':
+            status = 'FAILED'
+        sources = ['dns-policy.json', 'dns-policy_console.txt']
+        scans.append({'name': 'dns-policy', 'title': 'DNS policy', 'status': status,
+                      'note': 'Exacte DNS-namen en beperkte SPF- en DMARC-controles',
+                      'files': [name for name in sources if (out / name).is_file()]})
     from security_controls import classify_evidence
     waf=classify_evidence(args.waf_evidence or out/'waf-evidence.json',args.target)
     from nuclei_diagnostics import diagnose
@@ -164,6 +175,7 @@ def main():
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
        "inventory": inventory,
+       "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
       'product':'Ronny WebScanner','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
       'profile':args.profile,'created_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
        'security_controls':{'crowdsec_appsec':waf},
@@ -173,13 +185,12 @@ def main():
         'open_ports_lines': count_lines(out/'ports.txt'),
         'subdomain_lines': count_lines(out/'subdomains.txt'),
         'crawler_lines_not_validated':count_lines(out/'endpoints.txt'),
-        'nuclei_findings':len(findings),
+        'nuclei_findings':len(nuclei_findings),
         'nuclei_coverage':coverage,
         'nuclei_error_diagnostics':nuclei_diagnostics
       },'limitations':['Exitcodes are captured for selected tools (including WhatWeb, httpx, DNSX, Naabu, Nmap, testssl.sh, Nikto, Katana, Arjun, Dalfox, SQLMap, Nuclei, ZAP and Wafw00f); remaining stages are not yet tracked consistently.',
        'OUTPUT_PRESENT does not mean a tool finished successfully.',
        'Nuclei scan comparison requires verified full coverage (no request errors).',
-       'Nuclei is the only scanner parsed into normalized findings in this development release.',
        'Crawler URLs are unvalidated discoveries, not confirmed reachable endpoints.',
        'Port findings are IP-level and may not be services of the HTTP vhost.']}
     (out/'scan-manifest.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n')
@@ -205,7 +216,7 @@ def main():
     '''
     icons={'brand':'🛡️','target':'🎯','ok':'✓','warn':'⚠','scan':'🔎','evidence':'📁','clock':'🕒','settings':'⚙️'}
     def icon(x):return icons.get(x,'•')
-    cards=[('Nuclei findings',len(findings)),('Open port lines',manifest['metrics']['open_ports_lines']),('Subdomain lines',manifest['metrics']['subdomain_lines']),('Completed',statuses['COMPLETED']),('Needs review',statuses['FAILED']+statuses['PARTIAL']+statuses['UNVERIFIED']),('Skipped',statuses['SKIPPED']),('Not applicable',statuses['NOT_APPLICABLE'])]
+    cards=[('Nuclei findings',len(nuclei_findings)),('Open port lines',manifest['metrics']['open_ports_lines']),('Subdomain lines',manifest['metrics']['subdomain_lines']),('Completed',statuses['COMPLETED']),('Needs review',statuses['FAILED']+statuses['PARTIAL']+statuses['UNVERIFIED']),('Skipped',statuses['SKIPPED']),('Not applicable',statuses['NOT_APPLICABLE'])]
     html_head=f'''<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ronny WebScanner | {esc(args.target)}</title><style>{styles}</style></head><body><nav class="nav"><b>{icon('brand')} Ronny WebScanner</b><a href="#overview">Overzicht</a><a href="#inventory">Inventaris</a><a href="#tools">Scanners</a><a href="#findings">Bevindingen</a><a href="#evidence">Bewijs</a></nav><main class="wrap"><div class="eyebrow">Security assessment • {esc(args.version)}</div><h1>{icon('target')} {esc(args.target)}</h1><div class="muted">Profiel: {esc(args.profile)} | Aangemaakt: {esc(manifest['created_at'])}</div><section id="overview"><h2>Assessment overview</h2><div class="cards">'''
     blocks=''.join(f'<div class="card"><strong>{value}</strong><span>{esc(label)}</span></div>' for label,value in cards)
     body='</div><p class="note">⚠ Deze ontwikkelversie toont bewijsaanwezigheid, niet automatisch een geslaagde scan. Niet-uitgevoerde en mislukte stappen mogen niet worden gelezen als 0 bevindingen.</p></section>'
@@ -226,11 +237,13 @@ def main():
     for s in scans:
         links=''.join(f'<a href="{esc(n,quote=True)}">{esc(n)}</a>' for n in s['files'] if n not in {'scan.log'})
         body+=f'''<div class="scanner" data-status="{esc(s['status'])}" data-search="{esc((s['title']+' '+s['status']).lower(),quote=True)}"><div><strong>{esc(s['title'])}</strong><div><small>{esc(s['note'])}</small></div></div><div><span class="chip {esc(s['status'])}">{esc(s['status'])}</span></div><div class="links">{links or '<small>Geen bewijsbestand</small>'}</div></div>'''
-    body+='</div></section><section id="findings"><h2>🛡️ Nuclei bevindingen</h2><div class="panel">'
+    body+='</div></section><section id="findings"><h2>Bevindingen</h2><div class="panel">'
+    if dns_policy is not None:
+        body += f'<p>DNS-beleid: {esc(dns_policy["status"])} | <a href="dns-policy.json">DNS-bewijs</a></p>'
     if findings:
         for x in findings:
             body+=f'<div class="finding"><span class="chip">{esc(x["severity"])}</span> <b>{esc(x["title"])}</b><code>{esc(x["target"])} | {esc(x["id"])}</code></div>'
-    else:body+='<div class="inside muted">Geen geparste Nuclei-bevindingen in dit rapport. Controleer eerst of Nuclei daadwerkelijk heeft gedraaid.</div>'
+    else:body+='<div class="inside muted">Geen geparste bevindingen. Controleer de uitvoeringsstatus en de dekking.</div>'
     body+='</div></section>'
     if comparison:
         state=comparison['status']

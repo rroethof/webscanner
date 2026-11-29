@@ -88,7 +88,7 @@ docker run --rm ronny-webscanner:1.1.0-dev --help
 
 ## Scopebewaking
 
-De hardening-branch bevat twee maatregelen voor endpoint discovery:
+De scanner gebruikt twee maatregelen voor endpoint discovery:
 
 1. Katana draait met `-fs fqdn` om de crawl tot de opgegeven hostname te beperken.
 2. `scripts/scope_filter.py` filtert de gevonden URL's op exact HTTP(S)-origin (protocol, hostname en poort), dedupliceert ze en maakt een afzonderlijk bestand met afgewezen URL's.
@@ -112,13 +112,13 @@ De scanner maakt per run een map met de ruwe tooluitvoer en aanvullende rapporta
 | `scanner-exitcodes.tsv` | Werkelijke exitcodes van geregistreerde scannerprocessen |
 | `scanner-status.tsv` | Expliciete statuscorrecties, zoals `PARTIAL` en `NOT_APPLICABLE` |
 | `scan-manifest.json` | Doel, profiel, scannerstatussen, dekking en beperkingen |
-| `findings.json` | Genormaliseerde Nuclei-bevindingen |
+| `findings.json` | Genormaliseerde Nuclei- en DNS-bevindingen |
 | `report.html` | Zelfstandig offline dashboard |
 | `report-legacy.html` | Oorspronkelijk uitgebreid UIkit-rapport |
 | `report.dokuwiki.txt` | Technisch scanoverzicht voor DokuWiki |
 | `comparison.json` | Vergelijking met een eerdere scan, indien aangevraagd |
 
-De rapportgenerator verwerkt op dit moment alleen Nuclei-bevindingen tot genormaliseerde findings. Andere tooluitvoer blijft als technisch bewijs beschikbaar.
+De rapportgenerator normaliseert Nuclei-bevindingen en bevindingen uit de optionele DNS-beleidscontrole. De ruwe uitvoer blijft beschikbaar als technisch bewijs.
 
 ### Uitvoeringslogging
 
@@ -214,13 +214,8 @@ Bij ontbrekend of structureel ongeldig vergelijkingsbewijs krijgt de vergelijkin
 
 ## Ontwikkeling en kwaliteit
 
-De broncode staat in [rroethof/webscanner](https://github.com/rroethof/webscanner). De branches hebben elk een eigen rol:
-
-| Branch | Doel |
-| --- | --- |
-| `master` | Stabiele v1.0.0-inhoud |
-| `develop` | Ontwikkelbasis voor v1.1.0 |
-| `feature/v1.1-hardening` | Scope- en rapportageverbeteringen, nog niet gemerged |
+De actuele ontwikkelbranch is [master](https://github.com/rroethof/webscanner/tree/master).
+Gebruik een expliciete releasetag wanneer je een vaste versie wilt bouwen.
 
 Voer de bestaande tests lokaal uit:
 
@@ -251,5 +246,13 @@ de gevraagde naam en het gevraagde type.
 
 `NOERROR` met een lege lijst en `NXDOMAIN` blijven afzonderlijk zichtbaar.
 Bij time-outs of resolverfouten levert de CLI gedeeltelijke uitvoer met
-exitcode 1. De controle verzamelt beleid als bewijs. Validatie van SPF,
-DMARC, DNSSEC, CAA-overerving en MTA-STS-beleid valt buiten deze controle.
+exitcode 1. Gebruik bij een reguliere scan `--with-dns-policy`. De controle gebruikt dan
+de hostname uit de doel-URL, schrijft `dns-policy.json` en wordt opgenomen in
+de uitvoeringslogging, het manifest en de offline rapporten. `--skip-dns`
+slaat ook deze controle over.
+
+De scanner meldt meerdere afzonderlijke SPF- of DMARC-records op dezelfde
+exacte naam als configuratiebevinding. SPF- en DMARC-overerving, volledige
+beleidsvalidatie, DNSSEC, CAA-overerving en MTA-STS-inhoud vallen buiten
+de dekking. [SPF (RFC 7208)](https://www.rfc-editor.org/rfc/rfc7208.html) ·
+[DMARC (RFC 9989)](https://www.rfc-editor.org/rfc/rfc9989.html)
