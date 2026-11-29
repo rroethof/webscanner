@@ -116,6 +116,15 @@ RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap 
 # Mozilla HTTP Observatory
 RUN npm install -g @mdn/mdn-http-observatory
 
+# Retire.js and the immutable offline vulnerability database.
+RUN npm install -g --ignore-scripts --no-audit --no-fund retire@6.1.2 \
+    && mkdir -p /opt/retirejs \
+    && curl -fsSL --retry 3 \
+       https://raw.githubusercontent.com/RetireJS/retire.js/02cd356e6fe5600dc1dbc54b599eba95fad8b601/repository/jsrepository-v5.json \
+       -o /opt/retirejs/jsrepository.json \
+    && printf '%s  %s\n' 30b6091ae159c9b665e2fb656bd28756e337dee0ac25d5c07e4404100692ca9e /opt/retirejs/jsrepository.json \
+       | sha256sum -c -
+
 # Nikto
 RUN git clone --depth 1 https://github.com/sullo/nikto.git /opt/nikto \
     && chmod +x /opt/nikto/program/nikto.pl \

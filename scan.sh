@@ -94,6 +94,10 @@ ${BOLD}Skip Flags:${RESET}
   --skip-xss            Skip Dalfox XSS scanning
   --skip-sqlmap         Skip sqlmap SQL injection
   --skip-osv            Skip OSV-Scanner dependency scanning
+  --retirejs-assets DIR Analyze collected local JavaScript assets offline
+  --retirejs-timeout N  Retire.js time limit in seconds (default: 45)
+  --retirejs-max-bytes N Maximum bytes per asset (default: 4194304)
+  --skip-retirejs       Disable Retire.js asset analysis
   --skip-nuclei         Skip Nuclei vulnerability scanning
   --skip-botblocker     Skip nginx bad bot blocker validation
   --bot-sample N        Bad-bot random sample size per category (default: 50)
@@ -117,7 +121,7 @@ if [[ "${1:-}" == "--dns-policy" ]]; then
 fi
 
 if [[ "${1:-}" == "--check-deps" ]]; then
-    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f ssh-audit checkdmarc python3)
+    tools=(whatweb httpx subfinder dnsx naabu nmap testssl.sh mdn-http-observatory-scan nikto wpscan katana gobuster ffuf arjun dalfox sqlmap osv-scanner nuclei curl dig jq zap.sh wafw00f ssh-audit checkdmarc retire python3)
     missing=0
     for tool in "${tools[@]}"; do
         if command -v "$tool" >/dev/null 2>&1; then printf '[OK] %s\n' "$tool"; else printf '[MISSING] %s\n' "$tool"; ((missing+=1)); fi
@@ -158,6 +162,10 @@ SKIP_ARJUN=false
 SKIP_XSS=false
 SKIP_SQLMAP=false
 SKIP_OSV=false
+SKIP_RETIREJS=false
+RETIREJS_ASSETS=""
+RETIREJS_TIMEOUT=45
+RETIREJS_MAX_BYTES=4194304
 SKIP_NUCLEI=false
 SKIP_BOTBLOCKER=false
 SKIP_ZAP=false
@@ -203,6 +211,15 @@ while [[ $# -gt 0 ]]; do
         --skip-arjun)        SKIP_ARJUN=true ;;
         --skip-xss)          SKIP_XSS=true ;;
         --skip-sqlmap)       SKIP_SQLMAP=true ;;
+        --retirejs-assets|--retirejs-timeout|--retirejs-max-bytes)
+                             [[ $# -ge 2 && -n "$2" ]] || { echo "$1 requires a value" >&2; exit 2; }
+                             case "$1" in
+                                 --retirejs-assets) RETIREJS_ASSETS="$2" ;;
+                                 --retirejs-timeout) RETIREJS_TIMEOUT="$2" ;;
+                                 --retirejs-max-bytes) RETIREJS_MAX_BYTES="$2" ;;
+                             esac
+                             shift ;;
+        --skip-retirejs)     SKIP_RETIREJS=true ;;
         --skip-osv)          SKIP_OSV=true ;;
         --skip-nuclei)       SKIP_NUCLEI=true ;;
         --skip-botblocker)   SKIP_BOTBLOCKER=true ;;
@@ -228,6 +245,11 @@ if (( ${#DKIM_SELECTORS[@]} > 10 )) || { (( ${#DKIM_SELECTORS[@]} > 0 )) && [[ "
     exit 2
 fi
 
+if [[ ! "$RETIREJS_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( RETIREJS_TIMEOUT > 600 )) ||
+   [[ ! "$RETIREJS_MAX_BYTES" =~ ^[1-9][0-9]{0,7}$ ]] || (( RETIREJS_MAX_BYTES > 16777216 )); then
+    printf 'Retire.js limits are 1–600 seconds and 1–16777216 bytes per file\n' >&2
+    exit 2
+fi
 if [[ "$PROFILE" == infra ]]; then
     if [[ "$SKIP_NMAP" == true || "$ALLOW_OAST" == true ]]; then
         printf 'The infra profile requires Nmap and does not support OAST\n' >&2
@@ -979,6 +1001,23 @@ if [[ "${SKIP_OSV}" == "false" ]]; then
     fi
 else
     warn "OSV-Scanner skipped (--skip-osv)"
+fi
+
+if [[ "$SKIP_RETIREJS" == false ]]; then
+    if [[ -z "$RETIREJS_ASSETS" && -d "${OUT_DIR}/javascript" ]]; then
+        RETIREJS_ASSETS="${OUT_DIR}/javascript"
+    fi
+    if [[ -n "$RETIREJS_ASSETS" ]]; then
+        RETIREJS_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/retirejs.py
+        if [[ ! -f "$RETIREJS_SCRIPT" ]]; then
+            RETIREJS_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/retirejs.py"
+        fi
+        if ! run_logged retirejs "${OUT_DIR}/retirejs_console.txt" \
+            timeout --kill-after=2 "$RETIREJS_TIMEOUT" python3 "$RETIREJS_SCRIPT" \
+            -- "$RETIREJS_ASSETS" "$OUT_DIR" "$TARGET_URI" "$RETIREJS_MAX_BYTES"; then
+            warn "Retire.js analysis could not complete; inspect console output"
+        fi
+    fi
 fi
 
 # -----------------------------------------------------------------------------
@@ -1747,7 +1786,7 @@ if [[ -f /usr/local/lib/ronny-webscanner/reporting/generate.py ]]; then
         --out "${OUT_DIR}" --target "${TARGET_URI}" --profile "${PROFILE}" \
         --version "${VER}" \
         "${PREVIOUS_ARGS[@]}" \
-        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSH_AUDIT SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV NUCLEI BOTBLOCKER ZAP; do
+        $(for flag in FINGERPRINT RECON SUBDOMAINS DNS PORTS NMAP SSH_AUDIT SSL HEADERS NIKTO CMS CRAWL BRUTE ARJUN XSS SQLMAP OSV RETIREJS NUCLEI BOTBLOCKER ZAP; do
             var="SKIP_${flag}"; [[ "${!var}" == true ]] && printf ' --skipped %s' "${flag,,}"
         done) \
         || warn "Offline report generation failed; report-legacy.html remains"

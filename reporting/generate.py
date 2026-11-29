@@ -4,6 +4,7 @@ import argparse, datetime, html, json, pathlib, re, hashlib
 from urllib.parse import urlparse
 
 from dns_policy import load_policy
+from retirejs import correlate, identifiers, link_osv, read_result as read_retirejs
 from inventory import inventory_rows, load_inventory
 from mail_policy import read_result as read_mail_policy
 from ssh_crypto import read_result
@@ -48,7 +49,10 @@ def load_nuclei(out):
         matched=str(obj.get('matched-at') or obj.get('host') or '')
         template=str(obj.get('template-id') or '')
         fingerprint=hashlib.sha256(f'{template}|{matched}'.encode()).hexdigest()[:16]
-        findings.append({'id':fingerprint,'scanner':'nuclei','title':str(name),'severity':severity,'target':matched,'template':template})
+        classification = info.get('classification')
+        cves = classification.get('cve-id') if isinstance(classification, dict) else []
+        findings.append({'id':fingerprint,'scanner':'nuclei','title':str(name),'severity':severity,'target':matched,
+                         'template':template, 'cve': identifiers([cves] if isinstance(cves, str) else cves, r'CVE-\d{4}-\d{4,}')})
     return findings
 
 def nuclei_coverage(out):
@@ -160,6 +164,17 @@ def main():
     nuclei_findings = load_nuclei(out)
     dns_policy = None if "dns" in skipped else load_policy(out / "dns-policy.json", args.target)
     findings = nuclei_findings + (dns_policy["findings"] if dns_policy else [])
+    javascript = None
+    if 'retirejs' not in skipped:
+        javascript = read_retirejs(out, args.target, exitcodes.get('retirejs'))
+    if javascript is not None:
+        link_osv(out / 'osv_scanner.json', javascript['findings'])
+        findings.extend(correlate(nuclei_findings, javascript['findings']))
+        javascript['control_mapping'] = ['OWASP A06:2021', 'ISO/IEC 27001:2022 A.8.8']
+        names = ('retirejs.json', 'retirejs-raw.json', 'retirejs_console.txt')
+        scans.append({'name': 'retirejs', 'title': 'Retire.js', 'status': javascript['status'],
+                      'note': javascript.get('detail', 'Statische analyse van verzamelde JavaScript-bestanden'),
+                      'files': [name for name in names if (out / name).is_file()]})
     if dns_policy is not None or ('dns' not in skipped and 'dns-policy' in exitcodes):
         status = dns_policy['status'] if dns_policy else 'FAILED'
         if status == 'INVALID':
@@ -216,6 +231,7 @@ def main():
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest={
        "inventory": inventory,
+       "javascript": javascript,
        "infrastructure": infrastructure,
        "ssh_audit": ssh_audit,
        "mail_policy": mail_policy,
@@ -312,9 +328,15 @@ def main():
     body+='</div></section><section id="findings"><h2>Bevindingen</h2><div class="panel">'
     if dns_policy is not None:
         body += f'<p>DNS-beleid: {esc(dns_policy["status"])} | <a href="dns-policy.json">DNS-bewijs</a></p>'
+    if javascript is not None:
+        body += f'<p>JavaScript: {esc(javascript["status"])} | OWASP A06:2021 | ISO/IEC 27001:2022 A.8.8</p>'
     if findings:
         for x in findings:
             body+=f'<div class="finding"><span class="chip">{esc(x["severity"])}</span> <b>{esc(x["title"])}</b><code>{esc(x["target"])} | {esc(x["id"])}</code></div>'
+            for evidence in ([x] if x['scanner'] == 'retirejs' else x.get('corroboration', [])):
+                detail = f"Retire.js | {evidence['component']} {evidence['version']} | confidence {evidence['confidence']}"
+                detail += ' | ' + ', '.join(evidence['cve'] + evidence['cwe']) if evidence['cve'] or evidence['cwe'] else ''
+                body += f'<p>{esc(detail)}</p>'
     else:body+='<div class="inside muted">Geen geparste bevindingen. Controleer de uitvoeringsstatus en de dekking.</div>'
     body+='</div></section>'
     if comparison:

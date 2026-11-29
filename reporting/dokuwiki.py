@@ -90,6 +90,18 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
         rows.extend(['', '===== DNS-beleid =====',
                      'Uitvoeringsstatus: ' + dns_policy['status'],
                      'Technisch bewijs: dns-policy.json'])
+    javascript = manifest.get('javascript')
+    if javascript is not None:
+        rows.extend(['', '===== JavaScript-libraries =====',
+                     'Uitvoeringsstatus: ' + clean(javascript['status']),
+                     'Technisch bewijs: retirejs-raw.json indien beschikbaar',
+                     'Referenties: OWASP A06:2021 en ISO/IEC 27001:2022 A.8.8'])
+        if javascript['findings']:
+            rows.append('^ Bibliotheek ^ Versie ^ Confidence ^ CVE en CWE ^')
+            for finding in javascript['findings']:
+                values = (finding['component'], finding['version'], finding['confidence'],
+                          ', '.join(finding['cve'] + finding['cwe']))
+                rows.append('| ' + ' | '.join(clean(value) for value in values) + ' |')
     rows.extend(['','===== Bevindingen =====','',
                  '^ Severity ^ Omschrijving ^ Getroffen URL ^ Referentie ^'])
     for f in findings:

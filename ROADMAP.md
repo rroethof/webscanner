@@ -54,7 +54,7 @@ Voorlopige selectie voor nader onderzoek. Toets vóór opname de vastgepinde ups
 | [Playwright](https://playwright.dev/) | Browserbewijs voor onder meer client-side gedrag. Weeg de browsers en runtime-dependencies af tegen de extra dekking. |
 | [Schemathesis](https://schemathesis.readthedocs.io/) | Contracttests op basis van API-schema's. Beoordeel primair voor afzonderlijke testomgevingen met gecontroleerde data. |
 | [Feroxbuster](https://github.com/epi052/feroxbuster) | Overlap met Gobuster en ffuf. Recursie moet aantoonbaar extra dekking bieden voordat toevoeging zinvol is. |
-| [Retire.js](https://github.com/RetireJS/retire.js) | Analyse van aangeleverde JavaScript-assets. Valideer versieherkenning op gebundelde en geminificeerde fixtures. |
+| [Retire.js](https://github.com/RetireJS/retire.js) | Geïntegreerd voor offline analyse van verzamelde JavaScript-assets met een vastgepinde database en rapportage. Validatie op meer bundlers staat nog open. |
 | [DNSRecon](https://github.com/darkoperator/dnsrecon) | Vergelijk de gewenste DNS-recorddekking met DNSX en directe DNS-queries. |
 | [checkdmarc](https://github.com/domainaware/checkdmarc) | Kandidaat voor mailbeleid, met onder meer SPF- en DMARC-validatie. Scheid DNS-fouten van beleidsbevindingen. |
 | [tlsx](https://github.com/projectdiscovery/tlsx) | Vergelijk TLS-inventarisatie en exports met testssl.sh en de bestaande Nmap-resultaten. |
@@ -107,3 +107,12 @@ ook worden gevalideerd op poorten die uitsluitend via testssl.sh zijn
 geselecteerd. TLS-dekking onderscheidt gemengde categorieën met zowel
 resultaten als overgeslagen controles. JSON en HTML bevatten ook de
 gerapporteerde meetwaarden.
+
+
+### JavaScript-libraries
+
+Retire.js 6.1.2 analyseert verzamelde JavaScript-bestanden met een
+vastgepinde database, bestandsgrootte- en looptijdlimieten en ISO- en
+OWASP-verwijzingen. De rapportage koppelt exact overeenkomend
+Nuclei-bewijs en bestaande OSV-afhankelijkheidsinformatie. Automatische
+assetverzameling valt buiten deze module.

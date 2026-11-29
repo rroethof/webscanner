@@ -411,3 +411,35 @@ protocolversies, cipher suites en signature algorithms. Eenzelfde certificaatafw
 uit de directe handshake en testssl.sh wordt één configuratiebevinding.
 De dekking hangt af van OpenSSL, het doel en het netwerkbudget.
 [Upstream-opties](https://github.com/testssl/testssl.sh/blob/e921d68e5e748cba438dd600b7e9923a1e1bd316/doc/testssl.1.md)
+
+## Statische JavaScript-analyse
+
+Voeg aan een webscan `--retirejs-assets /pad/naar/javascript` toe en mount
+die map read-only in Docker. De scanner kan ook bestanden hergebruiken die
+onder `javascript/` in de scanmap beschikbaar zijn. Retire.js analyseert
+`.js`, `.mjs` en `.cjs` als data, inclusief herkenbare bibliotheken in
+bundles en geminificeerde bestanden. De module voert JavaScript niet uit
+en downloadt geen aanvullende bestanden.
+
+Optioneel koppelt `.webscanner-assets.json` relatieve bestandsnamen aan
+de oorspronkelijke URL's, bijvoorbeeld
+`{"app.min.js":"https://example.org/assets/app.min.js"}`. De module weigert
+een herkomst buiten dezelfde HTTP(S)-origin. Voor bestanden zonder mapping
+rapporteert de scanner een lokaal pad en SHA256-hash. Symlinks worden niet
+gevolgd.
+
+Met `--retirejs-timeout` stel je 1–600 seconden in (standaard 45).
+`--retirejs-max-bytes` begrenst één bestand (standaard 4 MiB, maximaal
+16 MiB). Het totaal is begrensd op 512 bestanden en 64 MiB.
+`--skip-retirejs` heeft voorrang. De Docker-image pint Retire.js op
+6.1.2 en controleert de SHA256 van de database uit de overeenkomstige
+upstreamrevisie. De scanner gebruikt die database offline.
+
+De JSON-, HTML- en DokuWiki-rapportages tonen de uitvoeringsstatus.
+`findings.json` bevat bibliotheek, versie, confidence, CVE en CWE waar
+beschikbaar. Een identieke asset-URL en CVE koppelen Retire.js- en
+Nuclei-bewijs aan één bevinding. Een OSV-match voor dezelfde npm-naam,
+versie en CVE wordt als aanvullend afhankelijkheidsbewijs toegevoegd.
+Versieherkenning berust op de beschikbare signaturen en kan bij zwaar
+getransformeerde bundles onvolledig zijn.
+[Retire.js 6.1.2](https://www.npmjs.com/package/retire/v/6.1.2)
