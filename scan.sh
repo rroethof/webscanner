@@ -10,7 +10,8 @@ set -euo pipefail
 umask 077  # Scan logs may contain URLs, session data or scanner evidence.
 
 # really only for reference
-VER='1.1.0-dev'
+VER='1.2.0-dev'
+PROJECT_DESCRIPTION='Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework'
 
 # Terminal UI. Disable colour when stdout is not interactive.
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -32,7 +33,7 @@ section() {
 usage() {
 cat <<EOF
 
-${BOLD}Ronny WebScanner${RESET} — based on KP WebScanner
+${BOLD}${PROJECT_DESCRIPTION}${RESET}
 
 ${BOLD}Usage:${RESET}
   docker run --rm --network host --cap-add NET_ADMIN --cap-add NET_RAW \\
@@ -62,6 +63,7 @@ ${BOLD}Options:${RESET}
   --infra-timeout SECONDS       Infrastructure network time limit (default: 90)
   --infra-stage-timeout SECONDS Limit per Nmap and DNS stage (default: 30)
   --infra-rate N        Nmap rate limit (default: 10)
+  --version             Print the development version
   --check-deps          Check tool availability and exit
   --dns-policy DOMAIN   Query DNS policy records for one domain and print JSON
   --with-dns-policy     Check DNS policy for the target hostname during a scan
@@ -107,7 +109,10 @@ ${BOLD}Skip Flags:${RESET}
   --skip-nuclei         Skip Nuclei vulnerability scanning
   --skip-botblocker     Skip nginx bad bot blocker validation
   --bot-sample N        Bad-bot random sample size per category (default: 50)
-  --skip-zap            Skip OWASP ZAP active scan
+  --zap-har FILE        Import recorded HTTP metadata for passive ZAP analysis
+  --zap-timeout N       Overall passive ZAP time limit (default: 90)
+  --zap-max-entries N   Maximum archived messages to import (default: 100)
+  --skip-zap            Skip passive OWASP ZAP analysis
   --help                Show this help
 
 EOF
@@ -124,6 +129,11 @@ if [[ "${1:-}" == "--dns-policy" ]]; then
     fi
     shift
     exec python3 "$policy_script" "$@"
+fi
+
+if [[ "${1:-}" == "--version" ]]; then
+    printf '%s\n' "$VER"
+    exit 0
 fi
 
 if [[ "${1:-}" == "--check-deps" ]]; then
@@ -190,6 +200,9 @@ RETIREJS_MAX_BYTES=4194304
 SKIP_NUCLEI=false
 SKIP_BOTBLOCKER=false
 SKIP_ZAP=false
+ZAP_HAR=()
+ZAP_TIMEOUT=90
+ZAP_MAX_ENTRIES=100
 SAMPLE_SIZE=50
 NUCLEI_RATE=""
 NUCLEI_CONCURRENCY=""
@@ -256,6 +269,14 @@ while [[ $# -gt 0 ]]; do
         --skip-nuclei)       SKIP_NUCLEI=true ;;
         --skip-botblocker)   SKIP_BOTBLOCKER=true ;;
         --bot-sample)        SAMPLE_SIZE="$2"; shift ;;
+        --zap-har|--zap-timeout|--zap-max-entries)
+                             [[ $# -ge 2 && -n "$2" ]] || { echo "$1 requires a value" >&2; exit 2; }
+                             case "$1" in
+                                 --zap-har) ZAP_HAR+=("$2") ;;
+                                 --zap-timeout) ZAP_TIMEOUT="$2" ;;
+                                 --zap-max-entries) ZAP_MAX_ENTRIES="$2" ;;
+                             esac
+                             shift ;;
         --skip-zap)          SKIP_ZAP=true ;;
         --help)              usage ;;
         *) echo "Unknown option: $1"; usage ;;
@@ -280,6 +301,12 @@ fi
 if [[ ! "$RETIREJS_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( RETIREJS_TIMEOUT > 600 )) ||
    [[ ! "$RETIREJS_MAX_BYTES" =~ ^[1-9][0-9]{0,7}$ ]] || (( RETIREJS_MAX_BYTES > 16777216 )); then
     printf 'Retire.js limits are 1–600 seconds and 1–16777216 bytes per file\n' >&2
+    exit 2
+fi
+if [[ ! "$ZAP_TIMEOUT" =~ ^[1-9][0-9]{0,2}$ ]] || (( ZAP_TIMEOUT > 600 )) ||
+   [[ ! "$ZAP_MAX_ENTRIES" =~ ^[1-9][0-9]{0,2}$ ]] || (( ZAP_MAX_ENTRIES > 500 )) ||
+   (( ${#ZAP_HAR[@]} > 10 )); then
+    printf 'ZAP requires 1–600 seconds, 1–500 entries and at most ten HAR files\n' >&2
     exit 2
 fi
 if [[ "$WITH_PLAYWRIGHT" == true && "$SKIP_PLAYWRIGHT" == false ]]; then
@@ -327,7 +354,7 @@ case "$PROFILE" in
     baseline)
         SKIP_RECON=true; SKIP_SUBDOMAINS=true; SKIP_CRAWL=true
         SKIP_BRUTE=true; SKIP_ARJUN=true; SKIP_XSS=true; SKIP_SQLMAP=true
-        SKIP_OSV=true; SKIP_BOTBLOCKER=true; SKIP_ZAP=true
+        SKIP_OSV=true; SKIP_BOTBLOCKER=true
         ;;
     webapp)
         SKIP_RECON=true; SKIP_SUBDOMAINS=true; SKIP_BRUTE=true
@@ -807,8 +834,8 @@ if [[ "${SKIP_CMS}" == "false" ]]; then
         mark_status wpscan NOT_APPLICABLE "WordPress fingerprint not detected"
     fi
 
-    [[ "${IS_DRUPAL}" == "true" ]]  && warn "Drupal detected — covered by Nuclei templates and ZAP active scan"
-    [[ "${IS_JOOMLA}" == "true" ]]  && warn "Joomla detected — covered by Nuclei templates and ZAP active scan"
+    [[ "${IS_DRUPAL}" == "true" ]]  && warn "Drupal detected — covered by applicable Nuclei templates"
+    [[ "${IS_JOOMLA}" == "true" ]]  && warn "Joomla detected — covered by applicable Nuclei templates"
     [[ "${IS_WORDPRESS}" == "false" && "${IS_DRUPAL}" == "false" && "${IS_JOOMLA}" == "false" ]] && \
         info "No known CMS detected"
 else
@@ -1063,7 +1090,7 @@ if [[ "$WITH_PLAYWRIGHT" == true && "$SKIP_PLAYWRIGHT" == false ]]; then
         warn "Playwright analysis could not complete; inspect console output"
     fi
     if [[ "$BROWSER_OUT" != "$OUT_DIR" ]]; then
-        for item in browser.json browser.png javascript; do
+        for item in browser.json browser.png browser-headers.har javascript; do
             if [[ -e "$BROWSER_OUT/$item" && ! -L "$BROWSER_OUT/$item" && ! -e "$OUT_DIR/$item" ]]; then
                 mv -- "$BROWSER_OUT/$item" "$OUT_DIR/$item"
             fi
@@ -1306,17 +1333,22 @@ fi
 section "18/18 — OWASP ZAP"
 
 if [[ "${SKIP_ZAP}" == "false" ]]; then
-    info "ZAP full scan (may take several minutes)..."
-    if run_logged zap "${OUT_DIR}/zap_console.txt" \
-        timeout 600 zap.sh -cmd \
-        -quickurl "${TARGET_URI}" \
-        -quickout "${OUT_DIR}/zap_report.html" \
-        -quickprogress; then
-        ok "ZAP process finished"
-    else
-        warn "ZAP exited non-zero or hit 10 min timeout; partial results may exist"
+    if [[ -f "${OUT_DIR}/browser-headers.har" ]]; then
+        ZAP_HAR+=("${OUT_DIR}/browser-headers.har")
     fi
-    info "ZAP step finished (see status)"
+    if (( ${#ZAP_HAR[@]} )); then
+        ZAP_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/zap_passive.py
+        if [[ ! -f "$ZAP_SCRIPT" ]]; then
+            ZAP_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/zap_passive.py"
+        fi
+        if ! run_logged zap "${OUT_DIR}/zap_console.txt" \
+            timeout --kill-after=2 "$ZAP_TIMEOUT" python3 "$ZAP_SCRIPT" --max-entries "$ZAP_MAX_ENTRIES" \
+            -- "$TARGET_URI" "$OUT_DIR" "${ZAP_HAR[@]}"; then
+            warn "ZAP passive analysis could not complete; inspect console output"
+        fi
+    else
+        info "ZAP passive analysis requires archived responses (HAR or Playwright evidence)"
+    fi
 else
     warn "ZAP skipped (--skip-zap)"
 fi
@@ -1762,17 +1794,17 @@ cat >> "${REPORT_FILE}" <<HTMLEOF
 <div id="zap" class="kp-card">
   <div class="kp-card-header">
     <span uk-icon="icon:bolt" style="color:var(--kp-accent2)"></span>
-    <h3>OWASP ZAP Active Scan</h3><span class="step-badge">18/18</span>
+    <h3>OWASP ZAP Passive Analysis</h3><span class="step-badge">18/18</span>
   </div>
   <div class="kp-card-body">
 HTMLEOF
 if [[ "${SKIP_ZAP}" == "true" ]]; then
     echo '<div class="skipped-badge"><span uk-icon="icon:minus-circle;ratio:0.85"></span> Skipped (--skip-zap)</div>' >> "${REPORT_FILE}"
 else
-    if [[ -s "${OUT_DIR}/zap_report.html" ]]; then
-        echo '<p><a href="zap_report.html" class="uk-button" style="background:var(--kp-accent);color:#fff;border:none;padding:8px 18px;border-radius:4px;" target="_blank"><span uk-icon="icon:bolt"></span> Open Full ZAP Report</a></p><p style="color:var(--kp-muted);font-size:0.85rem;margin-top:8px;">ZAP produces a standalone HTML report. Click above to open it.</p>' >> "${REPORT_FILE}"
+    if [[ -s "${OUT_DIR}/zap-passive-raw.json" ]]; then
+        echo '<p><a href="zap-passive-raw.json" class="uk-button" style="background:var(--kp-accent);color:#fff;border:none;padding:8px 18px;border-radius:4px;" target="_blank"><span uk-icon="icon:bolt"></span> Open ZAP JSON evidence</a></p><p style="color:var(--kp-muted);font-size:0.85rem;margin-top:8px;">The Automation Framework preserves passive results as JSON.</p>' >> "${REPORT_FILE}"
     else
-        echo '<pre class="kp-pre">(no output — ZAP may have timed out or failed)</pre>' >> "${REPORT_FILE}"
+        echo '<pre class="kp-pre">(no passive ZAP output)</pre>' >> "${REPORT_FILE}"
     fi
 fi
 echo '  </div></div>' >> "${REPORT_FILE}"

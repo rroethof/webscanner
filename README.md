@@ -1,6 +1,6 @@
-# Ronny WebScanner
+# Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework
 
-**Status:** v1.1.0-dev, in ontwikkeling. De stabiele versie is `v1.0.0`.
+**Status:** v1.2.0-dev, in ontwikkeling. De stabiele versie is `v1.0.0`.
 
 Ronny WebScanner is een Docker-gebaseerde verzameling tools voor technische security-assessments van webapplicaties en hun publicatieomgeving. Het project is een fork van [KP WebScanner](https://github.com/kpirnie/webscanner) van Kevin Pirnie.
 
@@ -13,13 +13,13 @@ De scanner verzamelt technisch bewijs en helpt bij de beoordeling daarvan. Een s
 Bouw de ontwikkelversie vanuit deze branch:
 
 ```bash
-docker buildx build --load -t ronny-webscanner:1.1.0-dev .
+docker buildx build --load -t ronny-webscanner:1.2.0-dev .
 ```
 
 Controleer of de benodigde tools in de container beschikbaar zijn:
 
 ```bash
-docker run --rm ronny-webscanner:1.1.0-dev --check-deps
+docker run --rm ronny-webscanner:1.2.0-dev --check-deps
 ```
 
 Voer een beperkte scan uit op een geautoriseerd doel:
@@ -31,7 +31,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.1.0-dev \
+  ronny-webscanner:1.2.0-dev \
   https://example.org --profile baseline -o example
 ```
 
@@ -42,7 +42,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.1.0-dev \
+  ronny-webscanner:1.2.0-dev \
   https://example.org --profile webapp \
   --skip-sqlmap --skip-zap --skip-botblocker \
   -o webapp-review
@@ -83,7 +83,7 @@ Nuclei gebruikt standaard `-ni`, zodat externe Interactsh-callbacks uitstaan. `-
 De volledige CLI-help is beschikbaar met:
 
 ```bash
-docker run --rm ronny-webscanner:1.1.0-dev --help
+docker run --rm ronny-webscanner:1.2.0-dev --help
 ```
 
 ## Scopebewaking
@@ -203,7 +203,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.1.0-dev \
+  ronny-webscanner:1.2.0-dev \
   https://example.org --profile baseline -o example \
   --previous /output/example/example.org_20261123_190000
 ```
@@ -224,7 +224,7 @@ bash -n scan.sh
 python3 -m unittest discover -s tests -v
 ```
 
-De tests vervangen geen volledige Dockerbuild of gecontroleerde praktijkbeproeving. Deze hardening-wijzigingen zijn nog niet als stabiele v1.1.0-release gevalideerd.
+De tests vervangen geen volledige Dockerbuild of gecontroleerde praktijkbeproeving. De ontwikkelversie is nog niet als stabiele v1.2.0-release gevalideerd.
 
 Meerdere kernscanners leggen nu hun werkelijke procesexitcode vast via `run_logged`, waaronder WhatWeb, httpx, DNSX, Naabu, Nmap, testssl.sh, Nikto, Katana, Arjun, Dalfox, SQLMap, Nuclei en Wafw00f. Exitcode 0 bewijst op zichzelf geen volledige kwetsbaarheidsdekking.
 
@@ -447,7 +447,7 @@ getransformeerde bundles onvolledig zijn.
 ## Browserobservatie met Playwright
 
 Bouw de optionele browserimage met
-`docker build --target browser -t ronny-webscanner:browser .`.
+`docker build --target browser -t ronny-webscanner:1.2.0-dev-browser .`.
 Die bevat Playwright 1.64.1 en de bijbehorende Chromium-build. De
 standaardimage bevat Chromium niet. De browserstap draait als een aparte
 non-rootgebruiker met ingeschakelde Chromium-sandbox. Gebruik een Docker-
@@ -482,3 +482,29 @@ Standaard gelden een totale looptijd van 25 seconden, 4 MiB per respons,
 en `--playwright-max-bytes` om de eerste twee grenzen aan te passen.
 Sites die redirects, externe scripts, cookies, gecomprimeerde responsen
 of ingelogde sessies vereisen kunnen hierdoor slechts deels renderen.
+
+## Passieve ZAP-analyse
+
+ZAP 2.17.1 gebruikt een versiebeheerd Automation Framework-plan met
+passieve configuratie, lokale HAR-import, wachtrijverwerking en
+JSON-rapportage. Voeg `--zap-har /pad/naar/opname.har` toe aan een
+webprofiel, of laat Playwright automatisch de metadata van het
+waargenomen hoofddocument aanleveren. `--skip-zap` heeft voorrang.
+
+De import accepteert alleen geregistreerde GET- en HEAD-responsen van
+dezelfde HTTP(S)-origin. De stap verzendt de requests niet opnieuw.
+Requestheaders, cookies, querystrings en bodies worden verwijderd.
+Alleen geselecteerde responsheaders blijven over. Een bestaand
+`endpoints.txt` wordt gebruikt om te tellen welke ontdekte endpoints
+responsbewijs hebben. Een endpoint zonder responsbewijs wordt niet getest.
+
+`--zap-timeout` begrenst de stap op 1–600 seconden, standaard 90.
+`--zap-max-entries` begrenst de import op 1–500 observaties, standaard
+100. `zap-passive-raw.json` bewaart de oorspronkelijke ZAP-resultaten.
+De offline rapporten tonen dekking, status en genormaliseerde alerts.
+Een ontbrekende CSP op hetzelfde doel wordt gekoppeld aan gelijkwaardig
+Playwright- of Nuclei-bewijs. De stap doet geen actieve analyse of
+bodyanalyse. Gebruik opnames zonder gevoelige waarden in URL-paden of
+in de geselecteerde responsheaders.
+[ZAP Automation Framework](https://www.zaproxy.org/docs/desktop/addons/automation-framework/) ·
+[HAR-import](https://www.zaproxy.org/docs/desktop/addons/import-export/automation/)

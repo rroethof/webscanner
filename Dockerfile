@@ -2,8 +2,8 @@
 # =============================================================================
 # Ronny WebScanner - based on KP WebScanner (Kevin Pirnie, MIT)
 # Original: https://github.com/kpirnie/webscanner
-# Version: 1.1.0-dev
-# Build: DOCKER_BUILDKIT=1 docker build --progress=plain -t ronny-webscanner:1.1.0-dev .
+# Version: 1.2.0-dev
+# Build: DOCKER_BUILDKIT=1 docker build --progress=plain -t ronny-webscanner:1.2.0-dev .
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -59,6 +59,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # Stage 2: Runtime image (same Debian generation as builder for CGO/glibc)
 # -----------------------------------------------------------------------------
 FROM debian:trixie-slim AS scanner
+LABEL org.opencontainers.image.version="1.2.0-dev" \
+      org.opencontainers.image.description="Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     ZAP_DIR=/opt/zap \
@@ -136,14 +138,14 @@ RUN git init /opt/testssl \
     && git -C /opt/testssl checkout --detach FETCH_HEAD \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh
 
-# OWASP ZAP: resolve the latest release and fail clearly on download errors.
+# OWASP ZAP release validated with the passive automation plan.
 RUN set -eu; \
-    ZAP_VERSION="$(curl -fsSL --retry 3 --retry-all-errors \
-      https://api.github.com/repos/zaproxy/zaproxy/releases/latest | jq -r '.tag_name | ltrimstr("v")')"; \
-    test -n "$ZAP_VERSION" && test "$ZAP_VERSION" != null; \
+    ZAP_VERSION=2.17.1; \
     wget -q --tries=3 \
       "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/ZAP_${ZAP_VERSION}_Linux.tar.gz" \
       -O /tmp/zap.tar.gz; \
+    printf '%s  %s\n' 422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58 /tmp/zap.tar.gz \
+      | sha256sum -c -; \
     mkdir -p "$ZAP_DIR"; \
     tar -xzf /tmp/zap.tar.gz -C "$ZAP_DIR" --strip-components=1; \
     rm /tmp/zap.tar.gz; \

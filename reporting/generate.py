@@ -32,7 +32,7 @@ TOOLS = [
  ('osv-scanner','OSV-Scanner','osv',['osv_scanner.json','osv_scanner.txt']),
  ('nuclei','Nuclei','nuclei',['nuclei.json','nuclei.txt','nuclei_console.txt']),
  ('botblocker','Bot Blocker','botblocker',['botblocker_test.txt']),
- ('zap','OWASP ZAP','zap',['zap_report.html','zap_console.txt']),
+ ('zap','OWASP ZAP','zap',['zap-passive.json','zap-passive-raw.json','zap_report.html','zap_console.txt']),
  ('wafw00f','WAF detector',None,['wafw00f.txt'])
 ]
 ERROR_PATTERN = re.compile(r'(^|\s)(fatal|traceback|connection reset by peer|command not found|timed out|timeout reached|no such file or directory)(\s|:|$)',re.I)
@@ -140,7 +140,7 @@ def status_for(out, name, group, paths, skipped, exitcodes, overrides, coverage)
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--out',required=True);ap.add_argument('--target',required=True)
-    ap.add_argument('--profile',default='extended');ap.add_argument('--version',default='dev')
+    ap.add_argument('--profile',default='extended');ap.add_argument('--version',default='1.2.0-dev')
     ap.add_argument('--skipped',action='append',default=[]);ap.add_argument('--previous',default=None)
     ap.add_argument('--waf-evidence',default=None,help='JSON with manually correlated CrowdSec and proxy log evidence')
     args=ap.parse_args()
@@ -196,6 +196,35 @@ def main():
                       'note': browser.get('detail', 'Observatie van één geautoriseerde web-origin'),
                       'files': [name for name in ('browser.json', 'browser.png', 'playwright_console.txt')
                                 if (out / name).is_file()]})
+    passive_zap = None
+    if 'zap' not in skipped:
+        try:
+            candidate = json.loads((out / 'zap-passive.json').read_text(encoding='utf-8'))
+            if candidate['target'] != args.target or candidate['status'] not in {
+                'COMPLETED', 'PARTIAL', 'FAILED', 'NOT_APPLICABLE'
+            }:
+                raise ValueError('Invalid passive ZAP evidence')
+            passive_zap = candidate
+        except FileNotFoundError:
+            if not (out / 'zap_report.html').is_file():
+                passive_zap = {'status': 'FAILED' if 'zap' in exitcodes else 'NOT_APPLICABLE', 'findings': []}
+        except (OSError, ValueError, KeyError, TypeError):
+            passive_zap = {'status': 'FAILED', 'findings': []}
+    if passive_zap is not None:
+        passive_zap['control_mapping'] = ['OWASP A05:2021', 'ISO/IEC 27001:2022 A.8.26']
+        item = next(scanner for scanner in scans if scanner['name'] == 'zap')
+        item.update(status=passive_zap['status'], note='Passieve analyse van gearchiveerde HTTP-metadata')
+        for alert in passive_zap['findings']:
+            duplicate = None
+            if alert['template'] == 'zap-10038-1' and alert['target'].rstrip('/') == args.target.rstrip('/'):
+                duplicate = next((item for item in findings if item['template'] == 'browser-csp-missing'
+                                  or (item['template'] == 'http-missing-security-headers'
+                                      and item.get('matcher') == 'content-security-policy'
+                                      and item['target'].rstrip('/') == args.target.rstrip('/'))), None)
+            if duplicate is None:
+                findings.append(alert)
+            else:
+                duplicate.setdefault('zap_evidence', []).append(alert)
     javascript = None
     if 'retirejs' not in skipped:
         javascript = read_retirejs(out, args.target, exitcodes.get('retirejs'))
@@ -264,12 +293,13 @@ def main():
     manifest={
        "inventory": inventory,
        "browser": browser,
+       "zap_passive": passive_zap,
        "javascript": javascript,
        "infrastructure": infrastructure,
        "ssh_audit": ssh_audit,
        "mail_policy": mail_policy,
        "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
-      'product':'Ronny WebScanner','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
+      'product':'Ronny WebScanner','description':'Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
       'profile':args.profile,'created_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
        'security_controls':{'crowdsec_appsec':waf},
        'execution_log':execution_summary,
@@ -361,6 +391,10 @@ def main():
                            ('CSP-overtredingen', 'csp_violations'), ('Geblokkeerd', 'blocked')):
             body += f'<p>{label}: {esc(str(browser.get(key, "onbekend")))}</p>'
         body += '</section>'
+    if passive_zap is not None:
+        body += '<section id="zap-passive"><h2>Passieve ZAP-analyse</h2>'
+        body += f'<p>{esc(passive_zap["status"])} | Geïmporteerde observaties: {esc(str(passive_zap.get("imported", 0)))}</p>'
+        body += '<p>Dekking: gearchiveerde HTTP-metadata. Endpoints zonder responsbewijs blijven ongetest.</p></section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'
     for s in scans:
         links=''.join(f'<a href="{esc(n,quote=True)}">{esc(n)}</a>' for n in s['files'] if n not in {'scan.log'})

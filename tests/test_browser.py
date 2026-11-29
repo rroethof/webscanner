@@ -112,6 +112,9 @@ for url, method in [('https://example.org/app.js', 'POST'),
                 self.assertNotIn('secret-fixture', raw)
                 self.assertNotIn('/outside', raw)
                 self.assertTrue(list((Path(tmp) / 'javascript').glob('*.js')))
+                metadata = (Path(tmp) / 'browser-headers.har').read_text()
+                self.assertNotIn('secret-fixture', metadata)
+                self.assertEqual(json.loads(metadata)['log']['entries'][0]['request']['url'], target + '/')
                 redirect_out = Path(tmp) / 'redirect'
                 redirect_out.mkdir()
                 subprocess.run([sys.executable, str(REPORTING / 'browser.py'), target + '/redirect',

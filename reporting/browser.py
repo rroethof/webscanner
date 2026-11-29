@@ -13,6 +13,7 @@ from threading import Thread
 from urllib.parse import urlsplit, urlunsplit
 
 from retirejs import origin
+from zap_passive import entry as archive_entry
 
 INIT = """() => {
   window.__webscannerCsp = 0;
@@ -88,6 +89,7 @@ def observe(args):
               'websocket_attempts': 0, 'console_errors': 0, 'csp_violations': 0, 'cookies': [],
               'csp': None, 'mixed_content': 0, 'findings': []}
     external, assets = set(), {}
+    archive = []
     api, sockets = set(), set()
     remaining = 32 * 1024 * 1024
     destination = args.out / 'javascript'
@@ -155,6 +157,10 @@ def observe(args):
             document = request.is_navigation_request() and request.frame == page.main_frame
             if document:
                 report['document_loaded'] = 200 <= status < 300
+                if report['document_loaded'] and not archive:
+                    archive.append(archive_entry(args.target, request.method, status, [
+                        {'name': key, 'value': value} for key, value in headers.items()
+                    ]))
                 report['csp'] = {
                     'enforced': 'content-security-policy' in headers,
                     'report_only': 'content-security-policy-report-only' in headers,
@@ -217,6 +223,11 @@ def observe(args):
             report['findings'].append({'id': hashlib.sha256(f'{rule}|{target}'.encode()).hexdigest()[:16],
                                        'scanner': 'playwright', 'target': target, 'title': title,
                                        'severity': 'low', 'template': rule, 'evidence': ['browser.json']})
+    if archive:
+        (args.out / 'browser-headers.har').write_text(json.dumps({
+            'log': {'version': '1.2', 'creator': {'name': 'Ronny WebScanner', 'version': '1'},
+                    'entries': archive},
+        }), encoding='utf-8')
     return report
 
 

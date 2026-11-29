@@ -14,6 +14,7 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
           '===== Technisch security assessment =====','',
           '^ Eigenschap ^ Waarde ^',
           '| Platform | Ronny WebScanner |',
+          '| Omschrijving | '+clean(manifest.get('description','Ronny WebScanner'))+' |',
           '| Versie | '+clean(manifest['version'])+' |',
           '| Doel | '+clean(target)+' |',
           '| Scanprofiel | '+clean(manifest['profile'])+' |',
@@ -99,6 +100,13 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
                      'WebSocket-pogingen: ' + clean(browser.get('websocket_attempts', 'onbekend')),
                      'CSP-overtredingen: ' + clean(browser.get('csp_violations', 'onbekend')),
                      'Technisch bewijs: browser.json en optioneel browser.png',
+                     'Referenties: OWASP A05:2021 en ISO/IEC 27001:2022 A.8.26'])
+    passive_zap = manifest.get('zap_passive')
+    if passive_zap is not None:
+        rows.extend(['', '===== Passieve ZAP-analyse =====',
+                     'Uitvoeringsstatus: ' + clean(passive_zap['status']),
+                     'Geïmporteerde observaties: ' + clean(passive_zap.get('imported', 0)),
+                     'Dekking: gearchiveerde HTTP-metadata',
                      'Referenties: OWASP A05:2021 en ISO/IEC 27001:2022 A.8.26'])
     javascript = manifest.get('javascript')
     if javascript is not None:

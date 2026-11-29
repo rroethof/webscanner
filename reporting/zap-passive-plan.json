@@ -1,0 +1,26 @@
+{
+  "env": {
+    "contexts": [{"name": "authorized-origin", "urls": [], "includePaths": []}],
+    "parameters": {"failOnError": true, "failOnWarning": false, "progressToStdout": true}
+  },
+  "jobs": [
+    {
+      "type": "passiveScan-config",
+      "parameters": {"scanOnlyInScope": true, "maxAlertsPerRule": 20, "maxBodySizeInBytesToScan": 65536}
+    },
+    {
+      "type": "import",
+      "parameters": {"type": "har", "fileName": "", "sendRequests": false, "maxMessages": 100}
+    },
+    {"type": "passiveScan-wait", "parameters": {"maxDuration": 1}},
+    {
+      "type": "report",
+      "parameters": {
+        "template": "traditional-json",
+        "reportDir": "",
+        "reportFile": "zap-passive-raw.json",
+        "reportTitle": "Ronny WebScanner passive ZAP evidence"
+      }
+    }
+  ]
+}

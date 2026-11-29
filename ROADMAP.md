@@ -1,5 +1,7 @@
 # Roadmap Ronny WebScanner
 
+Ontwikkelversie: `1.2.0-dev`. Geplande release: `v1.2.0`.
+
 ## Fase 1 — Betrouwbaarheid en veilige uitvoering
 
 | Onderdeel | Bevinding in de huidige implementatie | Werk |
@@ -7,7 +9,7 @@
 | CLI en profielen | De CLI neemt één doel aan en leidt de hostname af met tekstsplitsing. IPv6-literals passen niet in die aanpak. | Gebruik één gevalideerde doelrepresentatie en test URL's, hostnames, poorten en IPv4/IPv6. Sinds deze wijziging is `baseline` het standaardprofiel. |
 | Scope | Katana begrenst de crawl op hostname. De tweede filter controleert de origin voordat de gevonden URL's worden doorgegeven. Deze filter weigert nu ook ambigue URL's, waaronder URL's met poort 0. | Voeg defensieve scopebewaking toe voor redirects, DNS-wijzigingen en uitgaand verkeer van subprocessen. Test IPv4 en IPv6 afzonderlijk. |
 | Logging en evidence | `run_logged` registreert de exitcode en duur van geselecteerde tools. Samengestelde stappen hebben minder consistente statusinformatie. Ruwe resultaten kunnen gevoelige gegevens bevatten. | Dek onderbrekingen, logschrijffouten en ontbrekende eindgebeurtenissen af. Leg versies en SHA256-checksums vast en voeg geteste secrets-redactie toe. |
-| Container | De Dockerfile gebruikt meerdere dynamisch opgehaalde versies, waaronder Go-tools met `@latest`, ZAP en Nuclei-templates. | Pin versies, image-digests en gegevensbestanden. Verifieer downloads en valideer de build op de ondersteunde architecturen. Leg benodigde capabilities vast en genereer een SBOM. |
+| Container | De Dockerfile gebruikt meerdere dynamisch opgehaalde versies, waaronder Go-tools met `@latest` en Nuclei-templates. | Pin versies, image-digests en gegevensbestanden. Verifieer downloads en valideer de build op de ondersteunde architecturen. Leg benodigde capabilities vast en genereer een SBOM. |
 | Rapportage | Het offline dashboard en de DokuWiki-export zijn beschikbaar. Het legacyrapport gebruikt externe UIkit-assets en verwerkt enkele dynamische waarden rechtstreeks in HTML. | Escaping en offline werking afzonderlijk testen. |
 | Tests | Er zijn fixtures voor scope, rapportage, Nuclei-diagnostiek, vergelijking, logging en security-control-bewijs. | Voeg tests toe voor CLI, interrupties, logschrijffouten, redirect- en DNS-beleid en de Docker-build. |
 
@@ -60,7 +62,7 @@ Voorlopige selectie voor nader onderzoek. Toets vóór opname de vastgepinde ups
 | [tlsx](https://github.com/projectdiscovery/tlsx) | Vergelijk TLS-inventarisatie en exports met testssl.sh en de bestaande Nmap-resultaten. |
 | [Nmap NSE](https://nmap.org/nsedoc/) | Bestaande dependency. Beoordeel iedere controle afzonderlijk op verkeer, bewijs en toepasselijkheid. |
 | [Nuclei](https://docs.projectdiscovery.io/tools/nuclei/overview) | Begin met templateversies, dekkingsregistratie en betrouwbare vergelijking. |
-| [ZAP Automation Framework](https://www.zaproxy.org/docs/automate/automation-framework/) | Vergelijk plan- en rapportagegedrag met de bestaande ZAP-integratie. |
+| [ZAP Automation Framework](https://www.zaproxy.org/docs/automate/automation-framework/) | Geïntegreerd voor passieve analyse van dezelfde origin met HAR- of Playwright-headerbewijs. |
 | [Syft](https://github.com/anchore/syft) | Aanvullende kandidaat voor een SBOM van de eigen scannercontainer. |
 
 ### DNS-beleidsbewijs
@@ -125,3 +127,12 @@ gedrag zonder authenticatie of browserinteracties, draagt verzameld
 JavaScript over aan Retire.js en rapporteert scopeblokkades en
 geanonimiseerde browserwaarnemingen. Authenticated browserflows en het
 volgen van redirects vallen buiten deze eerste versie.
+
+
+### Passieve ZAP-dekking
+
+De webprofielen gebruiken een versiebeheerd ZAP-plan met lokale HAR-import
+en JSON-rapportage. Browsermetadata van het hoofddocument kan dienen
+als invoer. De rapporten onderscheiden endpoints met responsbewijs van
+ontdekte endpoints zonder bewijs. Actieve ZAP-scans en bodyanalyse maken
+geen deel uit van dit profiel.
