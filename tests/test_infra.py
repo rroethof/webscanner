@@ -39,6 +39,7 @@ class InfrastructureTests(unittest.TestCase):
             ('127.0.0.1', ['--infra-ports', '22', '--infra-address', '127.0.0.2'], 'must match'),
             ('::1', ['--infra-ports', '22', '--ssh-audit-endpoint', '[::1]:2222'], 'authorized TCP scope'),
             ('::1', ['--infra-ports', '22', '--infra-expected-ports', '23'], 'expected TCP ports'),
+            ('::1', ['--infra-ports', '22', '--infra-testssl', '23:ldap'], 'authorized TCP ports'),
             ('127.0.0.1', ['--infra-ports', '22,zero'], 'individual TCP ports'),
         ]
         for target, options, error in cases:
@@ -117,6 +118,22 @@ class InfrastructureTests(unittest.TestCase):
                                            '--infra-ports', port, '--infra-tls-ports', port,
                                            '--infra-verify-tls'],
                                           capture_output=True, text=True, timeout=15)
+                if os.getenv('WEBSCANNER_LOOPBACK_TESTSSL_TEST') == '1':
+                    expanded = subprocess.run(
+                        ['bash', str(SCAN), '127.0.0.1', '--profile', 'infra', '--infra-ports', port,
+                         '--infra-testssl', f'{port}:direct', '--infra-stage-timeout', '75',
+                         '--infra-timeout', '85'],
+                        capture_output=True, text=True, timeout=90,
+                    )
+                    expanded_out = Path(expanded.stdout.split('Infrastructure assessment: ')[-1].strip())
+                    report = json.loads((expanded_out / 'infrastructure.json').read_text())
+                    details = (expanded_out / f'testssl-{port}_console.txt').read_text()
+                    assessment = report['testssl'][0]
+                    self.assertIn(assessment['status'], {'COMPLETED', 'PARTIAL'}, str(assessment) + details[-1500:])
+                    self.assertEqual(expanded.returncode, int(assessment['status'] == 'PARTIAL'), details)
+                    self.assertEqual(assessment['coverage']['protocols'], 'REPORTED', details)
+                    self.assertEqual(assessment['coverage']['cipher_suites'], 'REPORTED', details)
+                    self.assertEqual(assessment['coverage']['certificate_chain'], 'REPORTED', details)
             finally:
                 done.set()
                 worker.join(2)

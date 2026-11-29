@@ -122,7 +122,9 @@ RUN git clone --depth 1 https://github.com/sullo/nikto.git /opt/nikto \
     && ln -s /opt/nikto/program/nikto.pl /usr/local/bin/nikto
 
 # testssl.sh
-RUN git clone --depth 1 https://github.com/testssl/testssl.sh.git /opt/testssl \
+RUN git init /opt/testssl \
+    && git -C /opt/testssl fetch --depth 1 https://github.com/testssl/testssl.sh.git e921d68e5e748cba438dd600b7e9923a1e1bd316 \
+    && git -C /opt/testssl checkout --detach FETCH_HEAD \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh
 
 # OWASP ZAP: resolve the latest release and fail clearly on download errors.

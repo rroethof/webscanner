@@ -49,6 +49,11 @@ def export_report(out:Path, manifest:dict, findings:list, comparison=None):
         for item in infrastructure.get('tls', []):
             details = ' '.join(item.get(key, '') or '' for key in ('mode', 'version', 'cipher', 'certificate_validation', 'certificate_sha256'))
             rows.append('TLS ' + clean(item['port']) + '/tcp ' + clean(item['status']) + ' ' + clean(details))
+        for assessment in infrastructure.get('testssl', []):
+            rows.append('testssl.sh ' + clean(assessment['port']) + '/tcp ' +
+                        clean(assessment['mode']) + ' ' + clean(assessment['status']))
+            for category, status in assessment['coverage'].items():
+                rows.append('  * ' + clean(category) + ': ' + clean(status))
         rows.append('ISO-referenties voor technisch bewijs: ' + clean(', '.join(infrastructure['control_mapping'])))
     waf=manifest.get('security_controls',{}).get('crowdsec_appsec',{})
     rows.extend(['', '===== Security controls (afzonderlijke beoordeling) =====',

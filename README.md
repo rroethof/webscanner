@@ -337,12 +337,13 @@ test expliciet opgegeven open poorten met één directe TLS-handshake. Ook
 niet-HTTP-services met impliciete TLS worden ondersteund. De handshake
 registreert de onderhandelde TLS-versie, cipher en certificaatvingerafdruk.
 SMTP STARTTLS en certificaatvertrouwen zijn optioneel via de hieronder
-beschreven scopeopties. Volledige cipherdekking valt buiten deze controle.
+beschreven scopeopties. De enkele handshake inventariseert geen cipher suites. De hieronder beschreven
+testssl.sh-controle test meerdere suites en protocolversies.
 
 `infrastructure.json`, het manifest, HTML en DokuWiki tonen exposure,
 TLS-waarnemingen en relevante ISO/IEC 27001:2022-verwijzingen. DNS-, mail-
-en SSH-configuratiebevindingen blijven in `findings.json`. Het profiel
-gebruikt geen Naabu, Nuclei of testssl.sh. De bestaande webprofielen
+en SSH-configuratiebevindingen blijven in `findings.json`. Het profiel gebruikt geen Naabu of Nuclei. Testssl.sh is optioneel per
+geautoriseerde poort. De bestaande webprofielen
 blijven beschikbaar.
 
 ### Herbruikbare infrastructuurscope
@@ -378,3 +379,32 @@ configuratiebevindingen met de verificatiereden als bewijs. De
 SMTP STARTTLS-controle doet alleen een begroeting, EHLO en STARTTLS.
 De rapporten tonen per toegestane poort de discovery-, SSH- en TLS-dekking.
 Het netwerkbudget geldt ook voor deze nieuwe controles.
+
+### Uitgebreide TLS-beoordeling
+
+Kies met `--infra-testssl PORT:MODE` expliciet welke open poorten een
+uitgebreide TLS-beoordeling krijgen. De optie is herhaalbaar. In een
+scopebestand kan hetzelfde met bijvoorbeeld
+`"testssl": {"993": "direct", "143": "imap", "25": "smtp"}`.
+De modi zijn `direct` voor impliciete TLS en `smtp`, `imap`, `pop3`,
+`ftp` en `ldap` voor STARTTLS. `--skip-ssl` schakelt deze uitgebreide
+controle uit.
+
+De scanner gebruikt het geautoriseerde IP voor de verbinding en de
+opgegeven FQDN voor SNI en identiteit. Voor een numeriek doel blijft
+`--infra-verify-tls` beschikbaar om certificaatvalidatie tegen het IP en
+de lokale truststore uit te voeren, in combinatie met een directe
+handshake of SMTP STARTTLS op diezelfde poort.
+
+Testssl.sh draait met de protocol-, cipher-, forward-secrecy- en
+certificaatcontroles. Het profiel start geen kwetsbaarheidstests,
+MX-scan of online intrekkingscontrole. De uitgebreide controle kan
+tientallen handshakes uitvoeren. De netwerk- en staptime-outs blijven
+van toepassing. De Nmap-snelheidslimiet geldt niet voor testssl.sh.
+
+Per poort bewaart de scanner `testssl-PORT.json` en de console-uitvoer.
+Het manifest, HTML en DokuWiki tonen welke categorieën zijn gerapporteerd
+en welke zijn overgeslagen of ontbreken. Eenzelfde certificaatafwijzing
+uit de directe handshake en testssl.sh wordt één configuratiebevinding.
+De dekking hangt af van OpenSSL, het doel en het netwerkbudget.
+[Upstream-opties](https://github.com/testssl/testssl.sh/blob/e921d68e5e748cba438dd600b7e9923a1e1bd316/doc/testssl.1.md)

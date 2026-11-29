@@ -55,6 +55,7 @@ ${BOLD}Options:${RESET}
   --infra-expected-ports PORTS  Expected ports, or none
   --infra-tls-ports PORTS       Authorized ports for a direct TLS handshake
   --infra-smtp-ports PORTS      Authorized ports for SMTP STARTTLS
+  --infra-testssl PORT:MODE    Check TLS with testssl.sh on an authorized TCP port
   --infra-verify-tls            Verify TLS certificate chain and identity
   --infra-discovery FILE       Reuse Nmap XML within the authorized scope
   @FILE                        Use a JSON scope file as the infra target
@@ -171,7 +172,7 @@ while [[ $# -gt 0 ]]; do
         -o)                  OUTPUT_PATH="$2"; shift ;;
         --severity)          SEVERITY="$2"; shift ;;
         --profile)           PROFILE="$2"; shift ;;
-        --infra-address|--infra-ports|--infra-expected-ports|--infra-tls-ports|--infra-smtp-ports|--infra-discovery|--infra-timeout|--infra-stage-timeout|--infra-rate)
+        --infra-address|--infra-ports|--infra-expected-ports|--infra-tls-ports|--infra-smtp-ports|--infra-testssl|--infra-discovery|--infra-timeout|--infra-stage-timeout|--infra-rate)
                              [[ $# -ge 2 ]] || { echo "$1 requires a value" >&2; exit 2; }
                              INFRA_OPTIONS+=("$1" "$2"); shift ;;
         --infra-verify-tls) INFRA_OPTIONS+=("$1") ;;
@@ -247,6 +248,7 @@ if [[ "$PROFILE" == infra ]]; then
     fi
     [[ "$SKIP_DNS" == true ]] && INFRA_OPTIONS+=(--skip-dns)
     [[ "$SKIP_SSH_AUDIT" == true ]] && INFRA_OPTIONS+=(--skip-ssh-audit)
+    [[ "$SKIP_SSL" == true ]] && INFRA_OPTIONS+=(--infra-skip-testssl)
     INFRA_SCRIPT=/usr/local/lib/ronny-webscanner/reporting/infra.py
     if [[ ! -f "$INFRA_SCRIPT" ]]; then
         INFRA_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/reporting/infra.py"

@@ -14,6 +14,7 @@ import time
 
 from dns_policy import domain_name
 from inventory import load_inventory
+from infra_testssl import COVERAGE, invocation, parse as parse_testssl, service_option
 from ssh_crypto import endpoint
 
 MODULES = Path(__file__).resolve().parent
@@ -42,11 +43,11 @@ def apply_scope(args):
     scope = json.loads(data)
     fields = {'schema_version', 'target', 'address', 'tcp_ports', 'expected_tcp_ports',
               'ssh_port', 'tls_ports', 'smtp_starttls_ports', 'verify_tls',
-              'dns_policy', 'mail_policy', 'dkim_selectors'}
+              'dns_policy', 'mail_policy', 'dkim_selectors', 'testssl'}
     if not isinstance(scope, dict) or scope.get('schema_version') != 1 or scope.keys() - fields:
         raise ValueError('Expected an infrastructure scope file with schema_version 1')
     if (args.infra_address or args.infra_ports is not None or args.infra_expected_ports is not None
-            or args.infra_tls_ports or args.infra_smtp_ports or args.ssh_audit_endpoint
+            or args.infra_tls_ports or args.infra_smtp_ports or args.ssh_audit_endpoint or args.infra_testssl
             or args.with_dns_policy or args.with_mail_policy or args.dkim_selector or args.infra_verify_tls):
         raise ValueError('Specify scope in the file or on the command line')
     args.target = scope['target']
@@ -69,6 +70,10 @@ def apply_scope(args):
             if type(scope[field]) is not bool:
                 raise ValueError(f'{field} must be true or false')
             setattr(args, attribute, scope[field])
+    requested = scope.get('testssl', {})
+    if not isinstance(requested, dict) or any(not isinstance(mode, str) for mode in requested.values()):
+        raise ValueError('testssl must map TCP ports to TLS service modes')
+    args.infra_testssl = [f'{port}:{mode}' for port, mode in requested.items()]
     selectors = scope.get('dkim_selectors', [])
     if not isinstance(selectors, list) or any(not isinstance(value, str) for value in selectors):
         raise ValueError('dkim_selectors must be a list of strings')
@@ -162,6 +167,8 @@ def main():
     parser.add_argument('--infra-expected-ports', type=ports)
     parser.add_argument('--infra-tls-ports', type=ports, default=[])
     parser.add_argument('--infra-smtp-ports', type=ports, default=[])
+    parser.add_argument('--infra-testssl', action='append', default=[])
+    parser.add_argument('--infra-skip-testssl', action='store_true')
     parser.add_argument('--infra-verify-tls', action='store_true')
     parser.add_argument('--infra-discovery', type=Path)
     parser.add_argument('--skip-ssh-audit', action='store_true')
@@ -181,6 +188,12 @@ def main():
     try:
         apply_scope(args)
         domain, address = authorized_address(args.target, args.infra_address)
+        requested = [service_option(value) for value in args.infra_testssl]
+        testssl_services = dict(requested)
+        if len(testssl_services) != len(requested) or not set(testssl_services) <= set(args.infra_ports or []):
+            raise ValueError('Testssl requires distinct authorized TCP ports')
+        if args.infra_skip_testssl:
+            testssl_services.clear()
         if not args.infra_ports:
             raise ValueError('Explicitly authorize at least one TCP port')
         if args.infra_expected_ports is not None and not set(args.infra_expected_ports) <= set(args.infra_ports):
@@ -285,13 +298,41 @@ def main():
         except (OSError, ValueError):
             observation = {'port': port, 'mode': mode, 'status': 'FAILED', 'exit_code': code}
         tls.append(observation)
+    extended_tls = []
+    certificate_errors = {item['port']: item['verify_code'] for item in tls
+                          if item['status'] == 'CERTIFICATE_REJECTED'}
+    for port, mode in sorted(testssl_services.items()):
+        observation = {'port': port, 'mode': mode, 'status': 'NOT_APPLICABLE',
+                       'coverage': dict.fromkeys(COVERAGE, 'NOT_REPORTED'), 'findings': []}
+        extended_tls.append(observation)
+        if nmap_code or inventory['status'] != 'IMPORTED' or port not in open_ports:
+            continue
+        key = f'testssl-{port}'
+        code = stage(out, key, invocation(out, address, host, port, mode), deadline, args.infra_stage_timeout)
+        observation.update(status='PARTIAL' if code else 'COMPLETED', exit_code=code)
+        status = status or code
+        path = out / f'{key}.json'
+        if path.is_file():
+            observation['source'] = path.name
+        try:
+            coverage, findings = parse_testssl(path, str(address), port, f'{target}:{port}',
+                                               direct_verify_code=certificate_errors.get(port))
+            observation.update(coverage=coverage, findings=findings)
+            if 'REPORTED' not in coverage.values():
+                observation['status'] = 'PARTIAL'
+                status = status or 1
+        except (OSError, ValueError) as exc:
+            observation['status'] = 'PARTIAL' if code == 124 else 'FAILED'
+            observation['detail'] = str(exc)
+            status = status or 1
     report = {
         'schema_version': 1, 'target': target, 'address': str(address), 'authorized_tcp_ports': args.infra_ports,
         'expected_tcp_ports': args.infra_expected_ports, 'network_status': inventory['status'],
-        'network_exposure': network_exposure, 'tls': tls, 'discovery_source': discovery_source,
+        'network_exposure': network_exposure, 'tls': tls, 'testssl': extended_tls, 'discovery_source': discovery_source,
         'control_mapping': ['ISO/IEC 27001:2022 A.8.20', 'ISO/IEC 27001:2022 A.8.21'],
     }
-    if any(item['status'] in {'OBSERVED', 'CERTIFICATE_REJECTED'} for item in tls):
+    if (any(item['status'] in {'OBSERVED', 'CERTIFICATE_REJECTED'} for item in tls)
+            or any('REPORTED' in item['coverage'].values() for item in extended_tls)):
         report['control_mapping'].append('ISO/IEC 27001:2022 A.8.24')
     ssh_port = args.ssh_audit_endpoint[1] if args.ssh_audit_endpoint else None
     ssh_summary = out / 'ssh-audit.json'
@@ -300,7 +341,8 @@ def main():
     report['coverage'] = [
         {'port': port, 'discovery': 'OPEN' if port in open_ports else 'OPEN_NOT_OBSERVED',
          'ssh': ssh_status if port == ssh_port else 'NOT_REQUESTED',
-         'tls': tls_status.get(port, 'NOT_REQUESTED')}
+         'tls': tls_status.get(port, 'NOT_REQUESTED'),
+         'testssl': next((item['status'] for item in extended_tls if item['port'] == port), 'NOT_REQUESTED')}
         for port in args.infra_ports
     ]
     (out / 'infrastructure.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

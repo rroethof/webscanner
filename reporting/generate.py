@@ -200,6 +200,8 @@ def main():
         except (OSError, ValueError):
             pass
     if infrastructure is not None:
+        for assessment in infrastructure.get('testssl', []):
+            findings.extend(assessment.get('findings', []))
         for observation in infrastructure.get('tls', []):
             if observation.get('status') == 'CERTIFICATE_REJECTED':
                 service = f"{args.target}:{observation['port']}"
@@ -291,6 +293,12 @@ def main():
         for item in infrastructure.get('tls', []):
             details = ' '.join(item.get(key, '') or '' for key in ('mode', 'version', 'cipher', 'certificate_validation', 'certificate_sha256'))
             body += f'<p>TLS {item["port"]}/tcp | {esc(item["status"])} | {esc(details)}</p>'
+        for assessment in infrastructure.get('testssl', []):
+            source = assessment.get('source')
+            evidence = f' | <a href="{esc(source)}">Ruwe TLS-uitvoer</a>' if source else ''
+            body += f'<p>testssl.sh {assessment["port"]}/tcp | {esc(assessment["mode"])} | {esc(assessment["status"])}{evidence}</p>'
+            body += '<ul>' + ''.join(f'<li>{esc(key)}: {esc(value)}</li>'
+                                    for key, value in assessment['coverage'].items()) + '</ul>'
         body += '<p>' + esc(', '.join(infrastructure['control_mapping'])) + '</p></section>'
     body+='<section id="tools"><h2>🔎 Scannerstatussen</h2><input class="search" id="filter" placeholder="Zoek scanner of status..." aria-label="Zoek scanners"><div class="tabs"><button data-status="all" class="active">Alles</button><button data-status="COMPLETED">Completed</button><button data-status="OUTPUT_PRESENT">Bewijs</button><button data-status="FAILED">Failed</button><button data-status="PARTIAL">Review</button><button data-status="SKIPPED">Skipped</button><button data-status="NOT_APPLICABLE">N.v.t.</button><button data-status="UNVERIFIED">Onbevestigd</button></div><div class="panel" id="scanner-list">'
     for s in scans:
