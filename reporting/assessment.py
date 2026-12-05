@@ -31,6 +31,20 @@ def severity(value):
     key = severity_key(value)
     return '<wrap severity-' + key + '>**' + SEVERITY[key] + '**</wrap>'
 
+def resolve_host_config(config, host):
+    """Apply global, wildcard suffix, then exact host settings."""
+    result = dict(config)
+    name = host.lower().rstrip(".")
+    hosts = {key.lower().rstrip("."): value for key, value in config.get("hosts", {}).items()}
+    patterns = sorted(
+        (key for key in hosts if key.startswith("*.") and
+         name.endswith("." + key[2:])),
+        key=len,
+    )
+    for key in patterns + ([name] if name in hosts else []):
+        result.update(hosts[key])
+    return result
+
 def export_assessment(out, manifest, findings, comparison=None):
     out = Path(out)
     default = Path(__file__).parent / "templates"
@@ -47,7 +61,7 @@ def export_assessment(out, manifest, findings, comparison=None):
     if config_path:
         config.update(json.loads(Path(config_path).read_text(encoding="utf-8")))
     host = urlsplit(manifest.get("target", "")).hostname or "Onbekend"
-    config.update(config.get("hosts", {}).get(host, {}))
+    config = resolve_host_config(config, host)
     records = []
     for finding in findings:
         # Scanner severity is not confirmation or formal risk acceptance.
