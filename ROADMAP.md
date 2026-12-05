@@ -2,6 +2,27 @@
 
 Actuele broncode: `master`. Releaseversies worden pas vastgelegd na expliciete releasevalidatie.
 
+## Prioriteiten na de assessmentronde van 5 december 2026
+
+De operationele assessments tonen dat betrouwbare dekking en historische
+reconciliatie belangrijker zijn dan het aantal geïntegreerde tools.
+Nuclei en Nikto waren gedeeltelijk uitgevoerd in de tot nu toe beoordeelde
+baselines. Een ontbrekende match is geen bewijs van afwezigheid van
+kwetsbaarheden. Onderstaande roadmap is gepland werk, tenzij expliciet
+als geïntegreerd beschreven.
+
+| Prioriteit | Werkpakket | Acceptatiecriterium |
+| --- | --- | --- |
+| P0 | Scandekking en foutdiagnostiek | Per module aantoonbare eindstatus, requestfouten, scope en relevante versiegegevens; geen stille successen |
+| P0 | Normalisatie en offline hergeneratie | Bestaande ruwe scanarchieven opnieuw verwerken zonder netwerkverkeer; positieve én negatieve controles met bronreferenties |
+| P0 | Historie en auditbewijs | Persistente leesbare Finding-ID's, oorspronkelijke ernst en bewijs behouden; geen automatische afsluiting bij onvergelijkbare of gedeeltelijke tests |
+| P1 | Eigen hardeningvalidators | Responsegebonden headers, cookies, compressie, redirects, CORS, caching en certificaatbewijs met geteste fixtures |
+| P1 | CSP Evaluator en SSLyze | Aantoonbare extra dekking boven Observatory en testssl.sh |
+| P2 | JavaScript Security Suite | Retire.js uitbreiden met lokale assetanalyse en geredigeerde bevindingen |
+| P2 | API en aanvullende DAST | Offline contractanalyse eerst; actieve tests uitsluitend afzonderlijk geautoriseerd |
+| P3 | Geauthenticeerde flows | Testaccounts, tokenredactie, beperkte scope en gecontroleerde testdata |
+| P3 | Integraties en dashboard | Optionele inventaris-, hervalidatie- en remediationkoppelingen; geen automatische risicoacceptatie |
+
 ## Fase 1 — Betrouwbaarheid en veilige uitvoering
 
 | Onderdeel | Bevinding in de huidige implementatie | Werk |
@@ -13,11 +34,41 @@ Actuele broncode: `master`. Releaseversies worden pas vastgelegd na expliciete r
 | Rapportage | Het offline dashboard, de DokuWiki-export en configureerbare assessment- en hostoverzichttemplates zijn beschikbaar. Het legacyrapport gebruikt externe UIkit-assets en verwerkt enkele dynamische waarden rechtstreeks in HTML. | Escaping en offline werking afzonderlijk testen. |
 | Tests | Er zijn fixtures voor scope, rapportage, Nuclei-diagnostiek, vergelijking, logging en security-control-bewijs. | Voeg tests toe voor CLI, interrupties, logschrijffouten, redirect- en DNS-beleid en de Docker-build. |
 
+### Dekking als eerste verbeterpunt
+
+- [ ] Onderzoek Nuclei-requestfouten en Nikto-foutlimieten met lokale
+  reproductiefixtures; onderscheid netwerk-, proxy-, backend- en toolfouten.
+- [ ] Registreer per run geplande en uitgevoerde controles, templateversies,
+  foutcategorieën en onderbrekingen; percentages requestvoortgang zijn geen
+  percentage geteste kwetsbaarheden.
+- [ ] Correlatie met aangeleverde reverse-proxylogs uitsluitend bij voldoende
+  tijd-, request- en bronbewijs; geen automatische toeschrijving aan WAF.
+- [ ] Begrens retries, looptijd en belasting; respecteer blokkades en scope.
+
 ## Fase 2 — Findings en rapportage
 
 Begin met het bestaande Nuclei-model en leg per bewijsbron vast welk vastgesteld gedrag een finding ondersteunt. Normaliseer bestaande uitvoer per scanner, met versiegebonden fixtures en behoud van de ruwe bron. Scheid de uitvoeringsstatus van de bevinding. Een versie-indicatie krijgt een lagere zekerheid dan direct bewijs. Voeg deduplicatie toe op basis van de combinatie van asset, service en controle. Houd bestaande fingerprints en vergelijkingsbestanden bruikbaar.
 
 De huidige vergelijking controleert doel, profiel en Nuclei-status. Voeg vergelijkbaarheid van templateversies en instellingen toe voordat verdwenen bevindingen inhoudelijk worden geïnterpreteerd. Breid JSON, HTML en DokuWiki uit met inventarisatie, bereik van controles en concrete beperkingen. Beoordeel PDF en SARIF als optionele exports.
+
+### Historische reconciliatie en offline rapportage
+
+- [ ] Offline hergeneratie van JSON, HTML en DokuWiki uit opgeslagen
+  scanarchieven, zonder opnieuw te scannen.
+- [ ] Normaliseer testssl.sh JSON én tekstuitvoer met versiegebonden
+  fixtures; rapporteer ontbrekend bewijs expliciet.
+- [ ] Modelleer stabiele technische fingerprints naast persistente,
+  leesbare Finding-ID's; behoud historische ernst, oorspronkelijke
+  classificatie, bronlinks, status en datum.
+- [ ] Scheid scannerernst, beoordelingszekerheid, opvolgstatus en
+  testdekking. Retrospectieve classificatie vereist expliciete beoordeling;
+  testbeperkingen krijgen geen fictieve kwetsbaarheidsernst.
+- [ ] Maak herhaalruns op dezelfde dag uniek. Bewaar historische
+  snapshots byte-identiek en genereer een afzonderlijk wijzigingsregister.
+- [ ] Controleer statusaantallen, lokale bewijslinks en bronchecksums.
+  Ondersteun configureerbare hosttemplates en gevalideerde bewijsredactie.
+- [ ] Voeg SARIF toe indien de mapping betrouwbaar is; valideer
+  DokuWiki/PDF-weergave afzonderlijk.
 
 ## Fase 3 — Service-inventaris en infrastructuur
 
@@ -37,6 +88,33 @@ met de versie in de container moet nog met fixtures worden gevalideerd.
 
 Leg eerst de hiaten vast die met de huidige HTTP-uitvoer niet zichtbaar zijn. Beoordeel browsermetingen voor client-side gedrag en gebruik aangeleverde specificaties voor offline API-inventarisatie en contractcontrole. Ontwerp de verwerking van sessies en tokens samen met scopebewaking, secrets-redactie en gecontroleerde testdata.
 
+### Eigen hardeningvalidators (voorgesteld)
+
+| Controle | Gewenst bewijs |
+| --- | --- |
+| Headers / CSP | Per response en route; onderscheid header, meta-policy en report-only; lokale CSP Evaluator als aanvulling |
+| Cookies | Attributen zonder cookiewaarden; onderscheid anoniem en geauthenticeerd |
+| Redirects | Geautoriseerde keten, status en effectieve bestemming; stop buiten scope |
+| HTTP-compressie / BREACH | Expliciete GET-onderhandeling identity/gzip/deflate/br/zstd; lege redirects niet als positieve inhoudsmeting; exploiteerbaarheid apart |
+| CORS / caching | Routegebonden configuratiebewijs en onderscheid publieke en gevoelige inhoud; geen ongeautoriseerde datatoegang |
+| HTTP/3 | Daadwerkelijk onderhandeld protocol onderscheiden van Alt-Svc-advertentie |
+| TLS / PQC | Certificaatketen, identiteit, geldigheid en waargenomen sleuteluitwisseling; SSLyze als mogelijke tweede bron |
+| security.txt | RFC 9116-syntaxis, geldigheid en contactmetadata |
+
+### JavaScript en API
+
+- [ ] Breid bestaande Retire.js- en optionele Playwright-integratie uit
+  met veilige verzameling van toegestane assets, lokale jsluice-analyse
+  en optionele Gitleaks-controle; redacteer potentiële secrets.
+- [ ] Onderzoek OpenAPI/GraphQL-inventarisatie en offline contractcontrole.
+  Schemathesis en Wapiti alleen in afzonderlijk goedgekeurde testprofielen
+  met gecontroleerde testdata en vastgelegde belasting.
+- [ ] OWASP Noir, Semgrep, Syft, Grype en Trivy zijn optionele offline
+  kandidaten wanneer geautoriseerde broncode, manifesten of images
+  beschikbaar zijn; geen automatische runtime-kwetsbaarheidsclaim.
+- [ ] Ontwerp geauthenticeerde browserflows met testaccounts, veilige
+  secretinjectie, redactie, gecontroleerde acties en expliciete scope.
+
 ## Fase 5 — Security controls, verrijking en auditbewijs
 
 Behoud de scheiding tussen WAF-detectie, blokkadebewijs en uitvoeringsdekking. De CrowdSec-classificatie verwerkt aangeleverd bewijs. Nuclei-foutdiagnostiek staat daar afzonderlijk van. Breid dezelfde bewijsregels uit naar aanvullende platformen. Maak CVE-verrijking optioneel en leg aanvullende dekkingsstatussen en toepasselijke OWASP- en ISO-verwijzingen per controle vast. Rapporteer technisch bewijs met reikwijdte en beperkingen.
@@ -44,6 +122,28 @@ Behoud de scheiding tussen WAF-detectie, blokkadebewijs en uitvoeringsdekking. D
 ## Fase 6 — Integratie en releasevalidatie
 
 Valideer parsers met lokale fixtures en werk de documentatie bij met uitvoeringsgedrag, resourcegebruik en bekende beperkingen per profiel. Meet bouwtijd, imagegrootte en verwerkingskosten met reproduceerbare inputs. Releasevalidatie omvat installatie, CLI-compatibiliteit, rapportages en een buildmatrix.
+
+## Fase 7 — Optionele platformintegraties
+
+- [ ] NetBox: read-only inventaris en scopesuggesties; nieuwe assets
+  vereisen expliciete autorisatie voordat scans starten.
+- [ ] ARTEX: optionele aanvullende hervalidatie met dezelfde scope,
+  bewijsvereisten en testbeperkingen; menselijke beoordeling blijft leidend.
+- [ ] Ansible: export van beoordeelde remediationtaken; geen automatische
+  productiewijzigingen zonder afzonderlijke goedkeuring.
+- [ ] DokuWiki en ISMS: configureerbare evidence- en opvolgexports;
+  formele risicobesluiten blijven bij het aangewezen ISMS.
+- [ ] Centrale API/dashboard: jobstatus, toegangsbeheer, auditlog,
+  historie, evidence en resourcequota; pas na stabilisatie van het datamodel.
+
+## Mogelijke toekomstige profielen
+
+Dit zijn ontwerpvoorstellen, geen beschikbare CLI-opties:
+`hardening`, `javascript`, `api`, `authenticated`, `dns`,
+`mail`, `compliance` en `retest`. Behoud de bestaande
+`baseline`, `webapp`, `extended` en `infra` interfaces.
+Onderzoek eerst of bestaande flags en modulaire controles volstaan;
+voorkom onnodige profielproliferatie.
 
 ## Toolselectie
 
@@ -64,6 +164,16 @@ Voorlopige selectie voor nader onderzoek. Toets vóór opname de vastgepinde ups
 | [Nuclei](https://docs.projectdiscovery.io/tools/nuclei/overview) | Begin met templateversies, dekkingsregistratie en betrouwbare vergelijking. |
 | [ZAP Automation Framework](https://www.zaproxy.org/docs/automate/automation-framework/) | Geïntegreerd voor passieve analyse van dezelfde origin met HAR- of Playwright-headerbewijs. |
 | [Syft](https://github.com/anchore/syft) | Aanvullende kandidaat voor een SBOM van de eigen scannercontainer. |
+| [CSP Evaluator](https://github.com/google/csp-evaluator) | P1: lokale inhoudelijke policyanalyse; vergelijk met Observatory. |
+| [jsluice](https://github.com/BishopFox/jsluice) | P2: lokale analyse van JavaScript-routes en potentiële secrets; redactie verplicht. |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | P2: offline secretcontrole van geautoriseerde bestanden; geen geheimen in rapportages. |
+| [Wapiti](https://github.com/wapiti-scanner/wapiti) | P2: aanvullende DAST; uitsluitend apart geautoriseerde actieve tests. |
+| [mitmproxy](https://github.com/mitmproxy/mitmproxy) | Optioneel lokaal verkeersbewijs; bescherm sessiegegevens. |
+| [OWASP Noir](https://github.com/owasp-noir/noir) | Offline API-inventarisatie uit beschikbare broncode. |
+| [Semgrep](https://github.com/semgrep/semgrep) | Offline statische analyse van geautoriseerde broncode. |
+| [Amass](https://github.com/owasp-amass/amass) | Discovery; overlap met Subfinder beoordelen, geen automatische scope-uitbreiding. |
+| [Internet.nl](https://github.com/internetstandards/Internet.nl) | Onderzoek lokale validatie van internetstandaarden en overlap met eigen DNS/mail/TLS-controles. |
+| [Trivy](https://github.com/aquasecurity/trivy) / [Grype](https://github.com/anchore/grype) | Offline dependency- en imageanalyse; vergelijk met OSV en SBOM-workflow. |
 
 ### DNS-beleidsbewijs
 
