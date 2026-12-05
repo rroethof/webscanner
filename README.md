@@ -1,6 +1,6 @@
 # Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework
 
-**Status:** v1.2.0-dev, in ontwikkeling. De stabiele versie is `v1.0.0`.
+**Status:** actuele versie op `master`. Gebruik een Git-commit voor reproduceerbare builds; een releaseversie wordt alleen vermeld wanneer die expliciet is vastgesteld.
 
 Ronny WebScanner is een Docker-gebaseerde verzameling tools voor technische security-assessments van webapplicaties en hun publicatieomgeving. Het project is een fork van [KP WebScanner](https://github.com/kpirnie/webscanner) van Kevin Pirnie.
 
@@ -13,13 +13,15 @@ De scanner verzamelt technisch bewijs en helpt bij de beoordeling daarvan. Een s
 Bouw de ontwikkelversie vanuit de actuele `master`-branch:
 
 ```bash
-docker buildx build --load -t ronny-webscanner:1.2.0-dev .
+docker buildx build --load \
+  --build-arg WEBSCANNER_REVISION="$(git rev-parse HEAD)" \
+  -t ronny-webscanner:master .
 ```
 
 Controleer of de benodigde tools in de container beschikbaar zijn:
 
 ```bash
-docker run --rm ronny-webscanner:1.2.0-dev --check-deps
+docker run --rm ronny-webscanner:master --check-deps
 ```
 
 Voer een beperkte scan uit op een geautoriseerd doel:
@@ -31,7 +33,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.2.0-dev \
+  ronny-webscanner:master \
   https://example.org --profile baseline -o example
 ```
 
@@ -42,7 +44,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.2.0-dev \
+  ronny-webscanner:master \
   https://example.org --profile webapp \
   --skip-sqlmap --skip-zap --skip-botblocker \
   -o webapp-review
@@ -83,7 +85,7 @@ Nuclei gebruikt standaard `-ni`, zodat externe Interactsh-callbacks uitstaan. `-
 De volledige CLI-help is beschikbaar met:
 
 ```bash
-docker run --rm ronny-webscanner:1.2.0-dev --help
+docker run --rm ronny-webscanner:master --help
 ```
 
 ## Scopebewaking
@@ -206,7 +208,7 @@ docker run --rm --network host \
   --cap-add NET_ADMIN --cap-add NET_RAW \
   -v "$PWD/results:/output" \
   -e SCAN_OUTPUT_UID="$(id -u)" -e SCAN_OUTPUT_GID="$(id -g)" \
-  ronny-webscanner:1.2.0-dev \
+  ronny-webscanner:master \
   https://example.org --profile baseline -o example \
   --previous /output/example/example.org_20261123_190000
 ```
@@ -227,7 +229,7 @@ bash -n scan.sh
 python3 -m unittest discover -s tests -v
 ```
 
-De tests vervangen geen volledige Dockerbuild of gecontroleerde praktijkbeproeving. De ontwikkelversie is nog niet als stabiele v1.2.0-release gevalideerd.
+De tests vervangen geen volledige Dockerbuild of gecontroleerde praktijkbeproeving. Een commit op master is niet automatisch een gevalideerde release.
 
 Meerdere kernscanners leggen nu hun werkelijke procesexitcode vast via `run_logged`, waaronder WhatWeb, httpx, DNSX, Naabu, Nmap, testssl.sh, Nikto, Katana, Arjun, Dalfox, SQLMap, Nuclei en Wafw00f. Exitcode 0 bewijst op zichzelf geen volledige kwetsbaarheidsdekking.
 
@@ -450,7 +452,7 @@ getransformeerde bundles onvolledig zijn.
 ## Browserobservatie met Playwright
 
 Bouw de optionele browserimage met
-`docker build --target browser -t ronny-webscanner:1.2.0-dev-browser .`.
+`docker build --target browser -t ronny-webscanner:master-browser .`.
 Die bevat Playwright 1.64.1 en de bijbehorende Chromium-build. De
 standaardimage bevat Chromium niet. De browserstap draait als een aparte
 non-rootgebruiker met ingeschakelde Chromium-sandbox. Gebruik een Docker-
@@ -515,3 +517,7 @@ in de geselecteerde responsheaders.
 ## DokuWiki assessment en lokale configuratie
 
 Zie [README-assessment.md](README-assessment.md) voor de automatische exports, severity-kleuren, templates, Docker-mounts en configuratie. Kopieer [config/assessment.example.json](config/assessment.example.json) naar de door Git genegeerde `config/assessment.json`. De configuratie ondersteunt algemene instellingen, wildcard-domeinen en exacte hostnamen. Houd echte organisatie- en infrastructuurgegevens buiten Git. De exports zijn concepten; volledige historische reconciliatie en PDF-validatie zijn nog niet afgerond.
+
+### Build-identiteit
+
+De standaard buildversie is `master`; `WEBSCANNER_VERSION` kan bij een expliciete release worden ingesteld als build-argument. Geef `WEBSCANNER_REVISION` mee met de volledige Git-commit voor audittraceerbaarheid. Het scanmanifest bevat versie en revisie; zonder build-argument is de revisie `unknown`. Bouw vanuit een schone checkout voor betrouwbare herleidbaarheid. Externe tools en templates zijn nog niet allemaal vastgepind.
