@@ -1,0 +1,68 @@
+====== {{ host|cell }} | Security scanoverzicht ======
+
+===== Managementsamenvatting =====
+
+<WRAP info>
+Concept op basis van de huidige scan en expliciet aangeleverde beoordelingen. Geen volledige penetratietest of formele risicoacceptatie.
+</WRAP>
+
+^ Status bevindingen ^ Aantal ^
+{% for key in statuses %}
+| {{ key|status }} | {{ counts.get(key,0) }} |
+{% endfor %}
+| **Totaal** | **{{ records|length }}** |
+
+===== Historische bevindingen en actuele status =====
+
+Alleen huidige registraties; geen automatische afsluiting of volledige historische reconstructie.
+
+^ Finding-ID ^ Onderwerp ^ Ernst ^ Actuele status ^ Onderbouwing / volgende actie ^ Bewijs ^
+{% for f in records %}
+| {{ f.id|cell }} | {{ f.title|cell }} | {{ f.severity|severity }} | {{ f.status|status }} | {{ f.get('remediation','Handmatig beoordelen')|cell }} | {{ f.get('evidence','findings.json')|cell }} |
+{% endfor %}
+
+===== Actuele beveiligingsmatrix =====
+
+^ Controle ^ Status ^ Onderbouwing ^ Bewijs ^
+{% for c in controls %}
+| {{ c.title|cell }} | {{ c.status|status }} | {{ c.detail|cell }} | {{ c.source|cell }} |
+{% endfor %}
+
+===== Algemeen =====
+
+==== Document versiebeheer ====
+
+^ Versie ^ Datum ^ Gewijzigd door ^ Status ^ Omschrijving ^
+| {{ config.document_version|cell }} | {{ created|cell }} | {{ config.author|cell }} | Concept | Automatische rapportgeneratie |
+
+===== Doel en afbakening =====
+
+Dit overzicht betreft de huidige technische meting. Ontbrekend bewijs is geen geslaagde controle.
+
+===== Scanhistorie =====
+
+Rapportgeneratie: {{ created|cell }}. Zie de gedateerde assessmentpagina en het scanmanifest.
+
+===== ISO/IEC 27001:2022 en audit =====
+
+Indicatieve mapping A.8.8 en A.8.9. Formele risicoacceptatie blijft in het ISMS.
+
+===== Bewijs en gerelateerde documenten =====
+
+  * assessment.dokuwiki.txt
+  * scan-manifest.json
+  * findings.json
+
+===== Statuslegenda =====
+
+{% for key in statuses %}
+  * {{ key|status }}
+{% endfor %}
+
+===== Bevestigde beheercontext =====
+
+{% for item in config.get('management_context',[]) %}
+  * {{ item|cell }}
+{% else %}
+Niet opgegeven.
+{% endfor %}
