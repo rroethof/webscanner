@@ -8,7 +8,7 @@ Automatisch gegenereerd concept. Scannerbevindingen vereisen inhoudelijke valida
 
 ^ Ernst volgens scanner ^ Aantal ^
 {% for key in severity_labels %}
-| {{ key|severity }} | {{ records|selectattr('severity','equalto',key)|list|length if key != 'unknown' else records|rejectattr('severity','in', ['critical','high','medium','low','info'])|list|length }} |
+| {{ key|severity }} | {{ severity_counts.get(key,0) }} |
 {% endfor %}
 
 ^ Status bevindingen ^ Aantal ^
@@ -55,10 +55,11 @@ Dit rapport beschrijft de beschikbare technische scanresultaten. Authenticatie, 
 | Referentie | {{ f.reference|cell }} |
 | CVE | {{ f.cve|cell }} |
 | Betrouwbaarheid | Scannerwaarneming; niet handmatig bevestigd |
-| Risico | Nog te beoordelen |
-| Maatregel | Nog vast te stellen na validatie |
-| Acceptatiecriteria | Technische validatie en passende hertest vastleggen |
-| Eigenaar / termijn | Niet vastgesteld |
+| Risico | {{ f.get('risk','Nog te beoordelen')|cell }} |
+| Maatregel | {{ f.get('remediation','Nog vast te stellen na validatie')|cell }} |
+| Acceptatiecriteria | {{ f.get('acceptance','Technische validatie en passende hertest vastleggen')|cell }} |
+| Eigenaar / termijn | {{ f.get('owner','Niet vastgesteld')|cell }} |
+| Bewijs | {{ f.get('evidence','findings.json')|cell }} |
 
 {% endfor %}
 ===== Actuele beveiligingsmatrix =====
@@ -69,6 +70,10 @@ Scanneruitvoering is geen bewijs van effectiviteit.
 | CrowdSec AppSec | {{ 'TE VERIFIËREN'|status }} | {{ waf|cell }}; gecorreleerd bewijs afzonderlijk beoordelen |
 | Authenticatie en autorisatie | {{ 'NIET GETEST'|status }} | Geen onafhankelijke validatie in dit rapport |
 | Nuclei-dekking | {{ ('TE VERIFIËREN' if not coverage.get('complete') else 'INFORMATIEF')|status }} | {{ coverage.get('reason','Onbekend')|cell }} |
+
+{% for c in controls %}
+| {{ c.title|cell }} | {{ c.status|status }} | {{ c.detail|cell }} ({{ c.source|cell }}) |
+{% endfor %}
 
 ===== Technische uitvoering =====
 
@@ -121,4 +126,17 @@ Originele scanneruitvoer afzonderlijk en met passende toegangsbeperkingen beware
 
 ===== Bevestigde beheercontext =====
 
-Niet automatisch vastgesteld. Voeg uitsluitend geverifieerde beheerinformatie toe.
+{% for item in config.get('management_context',[]) %}
+  * {{ item|cell }}
+{% else %}
+Niet automatisch vastgesteld.
+{% endfor %}
+
+==== Gedeelde services (beheerinformatie) ====
+
+{% for service in config.get('shared_services',[]) %}
+  * {{ service.port|cell }}: {{ service.service|cell }}; geen afzonderlijke applicatiebevinding.
+{% else %}
+Geen gedeelde services opgegeven.
+{% endfor %}
+
