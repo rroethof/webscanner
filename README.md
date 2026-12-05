@@ -10,7 +10,7 @@ De scanner verzamelt technisch bewijs en helpt bij de beoordeling daarvan. Een s
 
 ## Snel starten
 
-Bouw de ontwikkelversie vanuit deze branch:
+Bouw de ontwikkelversie vanuit de actuele `master`-branch:
 
 ```bash
 docker buildx build --load -t ronny-webscanner:1.2.0-dev .
@@ -116,6 +116,9 @@ De scanner maakt per run een map met de ruwe tooluitvoer en aanvullende rapporta
 | `report.html` | Zelfstandig offline dashboard |
 | `report-legacy.html` | Oorspronkelijk uitgebreid UIkit-rapport |
 | `report.dokuwiki.txt` | Technisch scanoverzicht voor DokuWiki |
+| `assessment.dokuwiki.txt` | Configureerbaar technisch assessment in DokuWiki-formaat (concept) |
+| `start.dokuwiki.txt` | Actueel hostoverzicht volgens v0.5 (concept) |
+| `assessment-status.json` | Status van de assessmentexport |
 | `comparison.json` | Vergelijking met een eerdere scan, indien aangevraagd |
 
 De rapportgenerator normaliseert Nuclei-bevindingen en bevindingen uit de optionele DNS- en SSH-controles. De ruwe uitvoer blijft beschikbaar als technisch bewijs.
@@ -214,7 +217,7 @@ Bij ontbrekend of structureel ongeldig vergelijkingsbewijs krijgt de vergelijkin
 
 ## Ontwikkeling en kwaliteit
 
-De actuele ontwikkelbranch is [master](https://github.com/rroethof/webscanner/tree/master).
+De actuele ontwikkelversie staat op [master](https://github.com/rroethof/webscanner/tree/master).
 Gebruik een expliciete releasetag wanneer je een vaste versie wilt bouwen.
 
 Voer de bestaande tests lokaal uit:
@@ -508,3 +511,7 @@ bodyanalyse. Gebruik opnames zonder gevoelige waarden in URL-paden of
 in de geselecteerde responsheaders.
 [ZAP Automation Framework](https://www.zaproxy.org/docs/desktop/addons/automation-framework/) ·
 [HAR-import](https://www.zaproxy.org/docs/desktop/addons/import-export/automation/)
+
+## DokuWiki assessment en lokale configuratie
+
+Zie [README-assessment.md](README-assessment.md) voor de automatische exports, severity-kleuren, templates, Docker-mounts en configuratie. Kopieer [config/assessment.example.json](config/assessment.example.json) naar de door Git genegeerde `config/assessment.json`. De configuratie ondersteunt algemene instellingen, wildcard-domeinen en exacte hostnamen. Houd echte organisatie- en infrastructuurgegevens buiten Git. De exports zijn concepten; volledige historische reconciliatie en PDF-validatie zijn nog niet afgerond.
