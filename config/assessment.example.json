@@ -8,16 +8,19 @@
   ],
   "shared_services": [],
   "hosts": {
-    "example.org": {
+    "*.example.org": {
       "management_context": [
-        "Example only: verify local scope."
+        "Example only: confirm shared reverse proxy and logging."
       ],
       "shared_services": [
         {
           "port": 22,
-          "service": "SSH"
+          "service": "Shared SSH"
         }
       ]
+    },
+    "app.example.org": {
+      "shared_services": []
     }
   },
   "reviewed_findings": {}
