@@ -182,7 +182,7 @@ def main():
     parser.add_argument('--with-mail-policy', action='store_true')
     parser.add_argument('--dkim-selector', action='append', default=[])
     parser.add_argument('--mail-policy-timeout', type=limit, default=30)
-    parser.add_argument('--version', default='1.2.0-dev')
+    parser.add_argument('--version', default='master')
     parser.add_argument('-o', dest='output')
     args = parser.parse_args()
     try:
