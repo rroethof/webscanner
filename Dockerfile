@@ -2,8 +2,8 @@
 # =============================================================================
 # Ronny WebScanner - based on KP WebScanner (Kevin Pirnie, MIT)
 # Original: https://github.com/kpirnie/webscanner
-# Version: 1.2.0-dev
-# Build: DOCKER_BUILDKIT=1 docker build --progress=plain -t ronny-webscanner:1.2.0-dev .
+# Version: master (override WEBSCANNER_VERSION at build time)
+# Build: DOCKER_BUILDKIT=1 docker build --progress=plain -t ronny-webscanner:master .
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -59,10 +59,15 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # Stage 2: Runtime image (same Debian generation as builder for CGO/glibc)
 # -----------------------------------------------------------------------------
 FROM debian:trixie-slim AS scanner
-LABEL org.opencontainers.image.version="1.2.0-dev" \
+ARG WEBSCANNER_VERSION=master
+ARG WEBSCANNER_REVISION=unknown
+LABEL org.opencontainers.image.version="${WEBSCANNER_VERSION}" \
+      org.opencontainers.image.revision="${WEBSCANNER_REVISION}" \
       org.opencontainers.image.description="Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework"
 
-ENV DEBIAN_FRONTEND=noninteractive \
+ENV WEBSCANNER_VERSION=${WEBSCANNER_VERSION} \
+    WEBSCANNER_REVISION=${WEBSCANNER_REVISION} \
+    DEBIAN_FRONTEND=noninteractive \
     ZAP_DIR=/opt/zap \
     JAVA_OPTS=-Xmx512m \
     WPSCAN_API_TOKEN= \
