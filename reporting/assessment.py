@@ -23,10 +23,12 @@ def cell(value):
 def status(value):
     return '<wrap ' + STATUS[value] + '>**' + value + '**</wrap>'
 
+def severity_key(value):
+    key = str(value).strip().lower()
+    return key if key in SEVERITY else "unknown"
+
 def severity(value):
-    key = str(value).lower()
-    if key not in SEVERITY:
-        key = "unknown"
+    key = severity_key(value)
     return '<wrap severity-' + key + '>**' + SEVERITY[key] + '**</wrap>'
 
 def export_assessment(out, manifest, findings, comparison=None):
@@ -40,20 +42,38 @@ def export_assessment(out, manifest, findings, comparison=None):
     config = {"organisation": "Niet opgegeven", "author": "Niet opgegeven",
               "classification": "Intern", "document_version": "0.1"}
     config_path = os.environ.get("WEBSCANNER_ASSESSMENT_CONFIG")
+    if not config_path and (Path(__file__).parent.parent / "config/assessment.json").is_file():
+        config_path = str(Path(__file__).parent.parent / "config/assessment.json")
     if config_path:
         config.update(json.loads(Path(config_path).read_text(encoding="utf-8")))
+    host = urlsplit(manifest.get("target", "")).hostname or "Onbekend"
+    config.update(config.get("hosts", {}).get(host, {}))
     records = []
     for finding in findings:
         # Scanner severity is not confirmation or formal risk acceptance.
         records.append({
             "id": finding.get("id", "Onbekend"),
             "title": finding.get("title", "Onbekend"),
-            "severity": finding.get("severity", "unknown"),
+            "severity": severity_key(finding.get("severity", "unknown")),
             "scanner": finding.get("scanner", "Onbekend"),
             "status": "TE VERIFIËREN",
             "cve": ", ".join(str(x) for x in (finding.get("cve") or [])) if isinstance(finding.get("cve"), list) else finding.get("cve") or "Niet vastgesteld",
             "reference": finding.get("template") or "findings.json",
         })
+    from assessment_controls import collect_controls
+    controls, extra = collect_controls(out, manifest)
+    existing = {str(r["reference"]) for r in records}
+    for record in extra:
+        if record["reference"] not in existing:
+            records.append(record)
+            existing.add(record["reference"])
+    for record in records:
+        review = config.get("reviewed_findings", {}).get(record["id"], {})
+        for key in ("risk", "remediation", "acceptance", "owner", "evidence"):
+            if key in review:
+                record[key] = review[key]
+        if review.get("status") in STATUS and review.get("evidence"):
+            record["status"] = review["status"]
     counts = Counter(x["status"] for x in records)
     scanners = manifest.get("scanners", [])
     # Never publish raw target paths, cookies, query strings or scanner log text.
@@ -69,10 +89,13 @@ def export_assessment(out, manifest, findings, comparison=None):
         created=manifest.get("created_at", "Onbekend"), records=records,
         counts=counts, statuses=STATUS, severity_labels=SEVERITY,
         scanners=[{"title": s["title"], "status": s["status"]} for s in scanners],
-        coverage=coverage, inventory=inventory,
+        coverage=coverage, inventory=inventory, controls=controls,
+        severity_counts=Counter(r["severity"] for r in records),
         waf=manifest.get("security_controls", {}).get("crowdsec_appsec", {}).get("status", "UNVERIFIED"),
         comparison_status=comparison.get("status", "Onbekend") if comparison else "Niet aangevraagd",
         evidence=[name for name in ("scan-manifest.json", "findings.json", "inventory.json", "events.jsonl", "testssl.json", "observatory.json", "browser.json", "zap-passive.json", "comparison.json") if (out/name).is_file()])
     path = out / "assessment.dokuwiki.txt"
     path.write_text(text, encoding="utf-8")
+    overview = env.get_template("host-overview.dokuwiki.j2").render(host=host, config=config, records=records, counts=counts, statuses=STATUS, controls=controls, created=manifest.get("created_at", "Onbekend"))
+    (out / "start.dokuwiki.txt").write_text(overview, encoding="utf-8")
     return path

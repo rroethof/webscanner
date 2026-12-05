@@ -1,0 +1,24 @@
+{
+  "organisation": "Example organisation",
+  "author": "Example assessor",
+  "classification": "Intern",
+  "document_version": "0.1",
+  "management_context": [
+    "Example only: verify certificate renewal and centralized logging before recording them."
+  ],
+  "shared_services": [],
+  "hosts": {
+    "example.org": {
+      "management_context": [
+        "Example only: verify local scope."
+      ],
+      "shared_services": [
+        {
+          "port": 22,
+          "service": "SSH"
+        }
+      ]
+    }
+  },
+  "reviewed_findings": {}
+}

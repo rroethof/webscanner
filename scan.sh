@@ -524,7 +524,7 @@ if [[ "${SKIP_FINGERPRINT}" == "false" ]]; then
 
     info "httpx..."
     if run_logged httpx "${OUT_DIR}/httpx_console.txt" \
-        httpx -u "${TARGET_URI}" \
+        /usr/local/bin/httpx -u "${TARGET_URI}" \
         -title -tech-detect -status-code -content-length -web-server -ip \
         -o "${OUT_DIR}/httpx.txt"; then
         ok "httpx process finished"
@@ -600,7 +600,7 @@ if [[ "${SKIP_SUBDOMAINS}" == "false" ]]; then
     if [[ -s "${OUT_DIR}/subdomains.txt" ]]; then
         info "Probing live subdomains..."
         if run_logged subdomain-httpx "${OUT_DIR}/subdomain_httpx_console.txt" \
-            httpx -l "${OUT_DIR}/subdomains.txt" \
+            /usr/local/bin/httpx -l "${OUT_DIR}/subdomains.txt" \
             -title -tech-detect -status-code \
             -o "${OUT_DIR}/subdomains_live.txt"; then
             ok "Subdomain probe finished"

@@ -40,10 +40,18 @@ ERROR_PATTERN = re.compile(r'(^|\s)(fatal|traceback|connection reset by peer|com
 def load_nuclei(out):
     f=out/'nuclei.json'; findings=[]
     if not f.exists(): return findings
-    for line in f.read_text(errors='replace').splitlines():
-        try: obj=json.loads(line)
-        except json.JSONDecodeError: continue
-        if not isinstance(obj,dict): continue
+    raw = f.read_text(errors='replace')
+    try:
+        parsed = json.loads(raw)
+        objects = parsed if isinstance(parsed, list) else [parsed]
+    except json.JSONDecodeError:
+        objects = []
+        for line in raw.splitlines():
+            if not line.strip(): continue
+            try: objects.append(json.loads(line))
+            except json.JSONDecodeError: continue
+    for obj in objects:
+        if not isinstance(obj,dict) or not obj.get('template-id'): continue
         info=obj.get('info',{}) if isinstance(obj.get('info'),dict) else {}
         name=info.get('name') or obj.get('template-id') or 'Nuclei finding'
         severity=str(info.get('severity') or 'unknown').lower()
@@ -164,6 +172,20 @@ def main():
         status,detail=status_for(out,name,group,files,skipped,exitcodes,overrides,coverage)
         scans.append({'name':name,'title':display,'status':status,'note':detail,'files':[x for x in files if (out/x).is_file()]})
     nuclei_findings = load_nuclei(out)
+    if 'nuclei' not in skipped:
+        raw_stats = (out/'nuclei_console.txt').read_text(errors='replace') if (out/'nuclei_console.txt').is_file() else ''
+        raw_stats = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', raw_stats)
+        matches = re.findall(r'Matched:\s*(\d+)', raw_stats)
+        if matches:
+            coverage['reported_matches'] = int(matches[-1])
+            coverage['imported_matches'] = len(nuclei_findings)
+            if coverage['reported_matches'] != coverage['imported_matches']:
+                coverage['complete'] = False
+                coverage['reason'] += '; Nuclei match/import mismatch'
+                for scanner in scans:
+                    if scanner['name'] == 'nuclei' and scanner['status'] != 'FAILED':
+                        scanner['status'] = 'PARTIAL'
+                        scanner['note'] = coverage['reason']
     dns_policy = None if "dns" in skipped else load_policy(out / "dns-policy.json", args.target)
     findings = nuclei_findings + (dns_policy["findings"] if dns_policy else [])
     browser = None
@@ -326,8 +348,16 @@ def main():
         (out/'comparison.json').write_text(json.dumps(comparison,ensure_ascii=False,indent=2)+'\n')
     from dokuwiki import export_report
     export_report(out,manifest,findings,comparison)
-    from assessment import export_assessment
-    export_assessment(out,manifest,findings,comparison)
+    try:
+        from assessment import export_assessment
+        export_assessment(out,manifest,findings,comparison)
+        assessment_status = {"status": "COMPLETED"}
+    except Exception as exc:
+        # A custom template must not prevent the original reports.
+        (out/'assessment.dokuwiki.txt').unlink(missing_ok=True)
+        (out/'start.dokuwiki.txt').unlink(missing_ok=True)
+        assessment_status = {"status": "FAILED", "error_type": type(exc).__name__}
+    (out/'assessment-status.json').write_text(json.dumps(assessment_status, indent=2)+'\n')
     statuses={x:sum(s['status']==x for s in scans) for x in ('COMPLETED','OUTPUT_PRESENT','PARTIAL','SKIPPED','NOT_APPLICABLE','UNVERIFIED','FAILED')}
     esc=html.escape
     styles='''
