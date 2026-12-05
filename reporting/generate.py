@@ -326,8 +326,15 @@ def main():
         (out/'comparison.json').write_text(json.dumps(comparison,ensure_ascii=False,indent=2)+'\n')
     from dokuwiki import export_report
     export_report(out,manifest,findings,comparison)
-    from assessment import export_assessment
-    export_assessment(out,manifest,findings,comparison)
+    try:
+        from assessment import export_assessment
+        export_assessment(out,manifest,findings,comparison)
+        assessment_status = {"status": "COMPLETED"}
+    except Exception as exc:
+        # A custom template must not prevent the original reports.
+        (out/'assessment.dokuwiki.txt').unlink(missing_ok=True)
+        assessment_status = {"status": "FAILED", "error_type": type(exc).__name__}
+    (out/'assessment-status.json').write_text(json.dumps(assessment_status, indent=2)+'\n')
     statuses={x:sum(s['status']==x for s in scans) for x in ('COMPLETED','OUTPUT_PRESENT','PARTIAL','SKIPPED','NOT_APPLICABLE','UNVERIFIED','FAILED')}
     esc=html.escape
     styles='''
