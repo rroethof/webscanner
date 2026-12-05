@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ronny WebScanner offline report. Fork of KP WebScanner by Kevin Pirnie (MIT)."""
-import argparse, datetime, html, json, pathlib, re, hashlib
+import argparse, datetime, html, json, pathlib, re, hashlib, os
 from urllib.parse import urlparse
 
 from dns_policy import load_policy
@@ -148,7 +148,7 @@ def status_for(out, name, group, paths, skipped, exitcodes, overrides, coverage)
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--out',required=True);ap.add_argument('--target',required=True)
-    ap.add_argument('--profile',default='extended');ap.add_argument('--version',default='1.2.0-dev')
+    ap.add_argument('--profile',default='extended');ap.add_argument('--version',default=os.environ.get('WEBSCANNER_VERSION', 'master'))
     ap.add_argument('--skipped',action='append',default=[]);ap.add_argument('--previous',default=None)
     ap.add_argument('--waf-evidence',default=None,help='JSON with manually correlated CrowdSec and proxy log evidence')
     args=ap.parse_args()
@@ -321,7 +321,7 @@ def main():
        "ssh_audit": ssh_audit,
        "mail_policy": mail_policy,
        "dns_policy": None if dns_policy is None else {"status": dns_policy["status"], "source": "dns-policy.json"},
-      'product':'Ronny WebScanner','description':'Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'target':args.target,
+      'product':'Ronny WebScanner','description':'Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework','upstream':{'name':'KP WebScanner','author':'Kevin Pirnie','repository':'https://github.com/kpirnie/webscanner','license':'MIT'},'version':args.version,'revision':os.environ.get('WEBSCANNER_REVISION', 'unknown'),'target':args.target,
       'profile':args.profile,'created_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
        'security_controls':{'crowdsec_appsec':waf},
        'execution_log':execution_summary,
