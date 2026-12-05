@@ -30,7 +30,9 @@ Gebruik management_context voor expliciet bevestigde beheerinformatie en shared_
 ## Docker
 
 ```bash
-docker buildx build --load --target browser -t ronny-webscanner:1.2.0-dev-browser .
+docker buildx build --load --target browser \
+  --build-arg WEBSCANNER_REVISION="$(git rev-parse HEAD)" \
+  -t ronny-webscanner:master-browser .
 ```
 
 Voeg vóór de image in het bestaande scancommando toe:
