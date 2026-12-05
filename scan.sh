@@ -10,7 +10,7 @@ set -euo pipefail
 umask 077  # Scan logs may contain URLs, session data or scanner evidence.
 
 # really only for reference
-VER='1.2.0-dev'
+VER="${WEBSCANNER_VERSION:-master}"
 PROJECT_DESCRIPTION='Ronny WebScanner - Remote Web Application & Infrastructure Security Assessment Framework'
 
 # Terminal UI. Disable colour when stdout is not interactive.
@@ -63,7 +63,7 @@ ${BOLD}Options:${RESET}
   --infra-timeout SECONDS       Infrastructure network time limit (default: 90)
   --infra-stage-timeout SECONDS Limit per Nmap and DNS stage (default: 30)
   --infra-rate N        Nmap rate limit (default: 10)
-  --version             Print the development version
+  --version             Print the scanner build version
   --check-deps          Check tool availability and exit
   --dns-policy DOMAIN   Query DNS policy records for one domain and print JSON
   --with-dns-policy     Check DNS policy for the target hostname during a scan
