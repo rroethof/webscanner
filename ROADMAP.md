@@ -1,6 +1,6 @@
 # Roadmap Ronny WebScanner
 
-Ontwikkelversie: `1.2.0-dev`. Geplande release: `v1.2.0`.
+Actuele broncode: `master`. Releaseversies worden pas vastgelegd na expliciete releasevalidatie.
 
 ## Fase 1 — Betrouwbaarheid en veilige uitvoering
 
@@ -10,7 +10,7 @@ Ontwikkelversie: `1.2.0-dev`. Geplande release: `v1.2.0`.
 | Scope | Katana begrenst de crawl op hostname. De tweede filter controleert de origin voordat de gevonden URL's worden doorgegeven. Deze filter weigert nu ook ambigue URL's, waaronder URL's met poort 0. | Voeg defensieve scopebewaking toe voor redirects, DNS-wijzigingen en uitgaand verkeer van subprocessen. Test IPv4 en IPv6 afzonderlijk. |
 | Logging en evidence | `run_logged` registreert de exitcode en duur van geselecteerde tools. Samengestelde stappen hebben minder consistente statusinformatie. Ruwe resultaten kunnen gevoelige gegevens bevatten. | Dek onderbrekingen, logschrijffouten en ontbrekende eindgebeurtenissen af. Leg versies en SHA256-checksums vast en voeg geteste secrets-redactie toe. |
 | Container | De Dockerfile gebruikt meerdere dynamisch opgehaalde versies, waaronder Go-tools met `@latest` en Nuclei-templates. | Pin versies, image-digests en gegevensbestanden. Verifieer downloads en valideer de build op de ondersteunde architecturen. Leg benodigde capabilities vast en genereer een SBOM. |
-| Rapportage | Het offline dashboard en de DokuWiki-export zijn beschikbaar. Het legacyrapport gebruikt externe UIkit-assets en verwerkt enkele dynamische waarden rechtstreeks in HTML. | Escaping en offline werking afzonderlijk testen. |
+| Rapportage | Het offline dashboard, de DokuWiki-export en configureerbare assessment- en hostoverzichttemplates zijn beschikbaar. Het legacyrapport gebruikt externe UIkit-assets en verwerkt enkele dynamische waarden rechtstreeks in HTML. | Escaping en offline werking afzonderlijk testen. |
 | Tests | Er zijn fixtures voor scope, rapportage, Nuclei-diagnostiek, vergelijking, logging en security-control-bewijs. | Voeg tests toe voor CLI, interrupties, logschrijffouten, redirect- en DNS-beleid en de Docker-build. |
 
 ## Fase 2 — Findings en rapportage
