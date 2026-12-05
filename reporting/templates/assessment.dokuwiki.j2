@@ -1,0 +1,124 @@
+====== {{ host|cell }} | Technisch security-assessment ======
+
+===== Managementsamenvatting =====
+
+<WRAP info>
+Automatisch gegenereerd concept. Scannerbevindingen vereisen inhoudelijke validatie. Geen volledige penetratietest of formele risicoacceptatie.
+</WRAP>
+
+^ Ernst volgens scanner ^ Aantal ^
+{% for key in severity_labels %}
+| {{ key|severity }} | {{ records|selectattr('severity','equalto',key)|list|length if key != 'unknown' else records|rejectattr('severity','in', ['critical','high','medium','low','info'])|list|length }} |
+{% endfor %}
+
+^ Status bevindingen ^ Aantal ^
+{% for key in statuses %}
+| {{ key|status }} | {{ counts.get(key,0) }} |
+{% endfor %}
+| **Totaal** | **{{ records|length }}** |
+
+===== Algemeen =====
+
+==== Document versiebeheer ====
+
+^ Versie ^ Datum rapportgeneratie ^ Gewijzigd door ^ Status ^
+| {{ config.document_version|cell }} | {{ created|cell }} | {{ config.author|cell }} | Concept |
+
+^ Eigenschap ^ Waarde ^
+| Organisatie | {{ config.organisation|cell }} |
+| Classificatie | {{ config.classification|cell }} |
+| Hostname | {{ host|cell }} |
+| Scanner | Ronny WebScanner {{ version|cell }} |
+| Profiel | {{ profile|cell }} |
+
+===== Doel en afbakening =====
+
+Dit rapport beschrijft de beschikbare technische scanresultaten. Authenticatie, autorisatie, business logic en lokale patchstatus zijn niet automatisch gevalideerd. IP-services zijn niet noodzakelijk applicatieservices.
+
+===== Bevindingen en actuele status =====
+
+^ Finding-ID ^ Onderwerp ^ Ernst ^ Actuele status ^ Bron ^
+{% for f in records %}
+| {{ f.id|cell }} | {{ f.title|cell }} | {{ f.severity|severity }} | {{ f.status|status }} | {{ f.scanner|cell }} |
+{% else %}
+| Geen genormaliseerde bevindingen | Controleer testdekking | - | - | findings.json |
+{% endfor %}
+
+{% for f in records %}
+==== {{ f.id|cell }} ====
+
+^ Eigenschap ^ Waarde ^
+| Onderwerp | {{ f.title|cell }} |
+| Ernst | {{ f.severity|severity }} |
+| Status | {{ f.status|status }} |
+| Scanner | {{ f.scanner|cell }} |
+| Referentie | {{ f.reference|cell }} |
+| CVE | {{ f.cve|cell }} |
+| Betrouwbaarheid | Scannerwaarneming; niet handmatig bevestigd |
+| Risico | Nog te beoordelen |
+| Maatregel | Nog vast te stellen na validatie |
+| Acceptatiecriteria | Technische validatie en passende hertest vastleggen |
+| Eigenaar / termijn | Niet vastgesteld |
+
+{% endfor %}
+===== Actuele beveiligingsmatrix =====
+
+Scanneruitvoering is geen bewijs van effectiviteit.
+
+^ Controle ^ Status ^ Onderbouwing ^
+| CrowdSec AppSec | {{ 'TE VERIFIËREN'|status }} | {{ waf|cell }}; gecorreleerd bewijs afzonderlijk beoordelen |
+| Authenticatie en autorisatie | {{ 'NIET GETEST'|status }} | Geen onafhankelijke validatie in dit rapport |
+| Nuclei-dekking | {{ ('TE VERIFIËREN' if not coverage.get('complete') else 'INFORMATIEF')|status }} | {{ coverage.get('reason','Onbekend')|cell }} |
+
+===== Technische uitvoering =====
+
+^ Scanner ^ Uitvoeringsstatus ^
+{% for s in scanners %}
+| {{ s.title|cell }} | {{ s.status|cell }} |
+{% endfor %}
+
+==== Nuclei-dekking ====
+
+^ Eigenschap ^ Waarde ^
+| Geplande requests | {{ coverage.get('requests_expected','Onbekend')|cell }} |
+| Gerapporteerde requests | {{ coverage.get('requests_completed','Onbekend')|cell }} |
+| Requestfouten | {{ coverage.get('request_errors','Onbekend')|cell }} |
+| Requestvoortgang (%) | {{ coverage.get('coverage_percent','Onbekend')|cell }} |
+| Vergelijkingsstatus | {{ comparison_status|cell }} |
+
+==== Netwerkinventaris ====
+
+^ IP ^ Hostnames ^ Poort ^ Status ^ Service ^
+{% for row in inventory %}
+| {% for value in row %}{{ value|cell }} | {% endfor %}
+
+{% endfor %}
+
+===== ISO/IEC 27001:2022 en audit =====
+
+Indicatieve mapping: A.8.8 beheer van technische kwetsbaarheden, A.8.9 configuratiebeheer. Toepasselijkheid en formele acceptatie blijven in het ISMS.
+
+===== Bewijs en gerelateerde documenten =====
+
+{% for name in evidence %}
+  * {{ name|cell }}
+{% endfor %}
+
+Originele scanneruitvoer afzonderlijk en met passende toegangsbeperkingen bewaren.
+
+===== Statuslegenda =====
+
+^ Status ^ Betekenis ^
+| {{ 'KRITIEK'|status }} | Bevestigd kritiek risico |
+| {{ 'TE VERBETEREN'|status }} | Aangetoonde tekortkoming |
+| {{ 'VERBETERD'|status }} | Vooruitgang, validatie open |
+| {{ 'OPGELOST'|status }} | Afgehandeld binnen gemeten scope |
+| {{ 'VOLDOET'|status }} | Voldoet binnen gemeten scope |
+| {{ 'TE VERIFIËREN'|status }} | Aanvullend bewijs vereist |
+| {{ 'NIET GETEST'|status }} | Geen afdoende test |
+| {{ 'GEACCEPTEERD'|status }} | Formeel geaccepteerd in ISMS |
+| {{ 'INFORMATIEF'|status }} | Geen aangetoonde kwetsbaarheid |
+
+===== Bevestigde beheercontext =====
+
+Niet automatisch vastgesteld. Voeg uitsluitend geverifieerde beheerinformatie toe.

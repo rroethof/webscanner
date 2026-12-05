@@ -79,7 +79,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential libcurl4-openssl-dev libgmp-dev \
       perl libnet-ssleay-perl libio-socket-ssl-perl liburi-perl libwww-perl \
       libjson-perl libxml-writer-perl \
-      python3 python3-pip python3-venv \
+      python3 python3-pip python3-venv python3-jinja2 \
       dirb default-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
@@ -100,7 +100,7 @@ RUN curl -fsSL --retry 3 --retry-all-errors \
 
 # Python applications in a dedicated virtual environment.
 RUN python3 -m venv /opt/scanner-venv \
-    && /opt/scanner-venv/bin/pip install --no-cache-dir arjun shodan censys wafw00f ssh-audit==3.3.0 checkdmarc==6.0.4
+    && /opt/scanner-venv/bin/pip install --no-cache-dir arjun shodan censys wafw00f ssh-audit==3.3.0 checkdmarc==6.0.4 Jinja2==3.1.6
 
 # WhatWeb
 RUN git clone --depth 1 https://github.com/urbanadventurer/WhatWeb.git /opt/whatweb \

@@ -326,6 +326,8 @@ def main():
         (out/'comparison.json').write_text(json.dumps(comparison,ensure_ascii=False,indent=2)+'\n')
     from dokuwiki import export_report
     export_report(out,manifest,findings,comparison)
+    from assessment import export_assessment
+    export_assessment(out,manifest,findings,comparison)
     statuses={x:sum(s['status']==x for s in scans) for x in ('COMPLETED','OUTPUT_PRESENT','PARTIAL','SKIPPED','NOT_APPLICABLE','UNVERIFIED','FAILED')}
     esc=html.escape
     styles='''

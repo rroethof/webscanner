@@ -1,0 +1,6 @@
+.wrap_severity-critical { background-color: #a71925 !important; color: #fff !important; padding: 2px 5px; font-weight: bold; }
+.wrap_severity-high { background-color: #b94406 !important; color: #fff !important; padding: 2px 5px; font-weight: bold; }
+.wrap_severity-medium { background-color: #f4cd54 !important; color: #262000 !important; padding: 2px 5px; font-weight: bold; }
+.wrap_severity-low { background-color: #2058a4 !important; color: #fff !important; padding: 2px 5px; font-weight: bold; }
+.wrap_severity-info { background-color: #576579 !important; color: #fff !important; padding: 2px 5px; font-weight: bold; }
+.wrap_severity-unknown { background-color: #d9dce0 !important; color: #222 !important; padding: 2px 5px; font-weight: bold; }
